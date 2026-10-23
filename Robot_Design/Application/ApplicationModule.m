@@ -721,6 +721,7 @@ if ~isGeneratedApplication(metadata) || ...
         'Application metadata is unavailable. Run apply again.');
 end
 ApplicationInfo = metadata.ApplicationInfo;
+ApplicationInfo = currentPanelConfiguration(ApplicationInfo);
 
 tag = panelTag(modelName);
 existingFigure = findall(0, 'Type', 'figure', 'Tag', tag);
@@ -1179,6 +1180,13 @@ end
 
 function loadRestPositionsCallback(~, ~, figureHandle)
 data = guidata(figureHandle);
+try
+    data.info = currentPanelConfiguration(data.info);
+catch configError
+    errordlg(configError.message, 'Application Configuration');
+    return;
+end
+guidata(figureHandle, data);
 restCommand = double(data.info.defaultQGoal(:));
 chainIndex = get(data.chainSelectionPopup, 'Value');
 axisIndices = double(data.info.chainAxisIndices{chainIndex});
@@ -1191,6 +1199,20 @@ set(data.messageText, 'String', sprintf( ...
     ['%s rest positions loaded into the editors. ' ...
      'Click Apply Selected q_goal to execute them.'], ...
     data.info.chainNames{chainIndex}));
+end
+
+function info = currentPanelConfiguration(previousInfo)
+% Refresh data only. Never regenerate blocks or reset pending user targets.
+info = validateApplicationConfiguration(evalin('base', 'RobotModel'), ...
+    evalin('base', 'ProjectConfig'));
+if ~isequal(info.axisJointNames, previousInfo.axisJointNames) || ...
+        ~isequal(info.chainNames, previousInfo.chainNames) || ...
+        ~isequal(info.chainJointNames, previousInfo.chainJointNames) || ...
+        ~isequal(info.masterNames, previousInfo.masterNames)
+    error('ApplicationModule:ConfigurationStructureChanged', ...
+        ['Robot axes, chains or masters changed. Explicitly regenerate ' ...
+         'the model structure before reopening the panel.']);
+end
 end
 
 function startSimulationCallback(~, ~, figureHandle)

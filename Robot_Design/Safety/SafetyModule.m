@@ -73,7 +73,7 @@ for k = 1:4
 end
 set_param([path '/VelocityLimit/dq_real'], 'PortDimensions', num2str(axisCount));
 set_param([path '/VelocityLimit/velocity_limit'], 'PortDimensions', num2str(axisCount));
-set_param([path '/Safety Velocity Limit'], 'Value', vectorExpression(info.velocityLimit));
+set_param([path '/Safety Velocity Limit'], 'Value', 'SafetyConfig.velocity_limit_rad_s');
 set_param(path, 'Description', ...
     'Observe feedback; latch velocity faults; output controller_enable only.');
 metadata = struct('GeneratedBy', 'SafetyModule', 'GeneratorVersion', uint32(2), ...
@@ -95,7 +95,8 @@ for k = 1:5
         'Position', [25 y 55 y+20]);
 end
 add_block('simulink/Sources/Constant', [path '/Safety Velocity Limit'], ...
-    'Value', '0', 'OutDataTypeStr', 'double', 'Position', [100 340 255 370]);
+    'Value', 'SafetyConfig.velocity_limit_rad_s', ...
+    'OutDataTypeStr', 'double', 'Position', [100 340 255 370]);
 velocityPath = [path '/VelocityLimit'];
 add_block('built-in/Subsystem', velocityPath, 'Position', [300 75 500 175]);
 add_block('simulink/Sources/In1', [velocityPath '/dq_real'], ...
