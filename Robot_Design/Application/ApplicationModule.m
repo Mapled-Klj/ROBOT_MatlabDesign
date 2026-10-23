@@ -895,6 +895,7 @@ restButton = uicontrol('Parent', figureHandle, ...
 startSimulationButton = uicontrol('Parent', figureHandle, ...
     'Style', 'pushbutton', 'String', 'Start Simulation', ...
     'Tag', 'StartSimulationButton', ...
+    'Interruptible', 'off', 'BusyAction', 'cancel', ...
     'Position', [400 18 160 32], ...
     'Callback', @(source, event) ...
         startSimulationCallback(source, event, figureHandle));
@@ -928,6 +929,7 @@ panelData.startSimulationButton = startSimulationButton;
 panelData.clearSafetyButton = clearSafetyButton;
 panelData.messageText = messageText;
 panelData.lastSafetyFault = false;
+panelData.simulationStartInProgress = false;
 panelData.timer = [];
 guidata(figureHandle, panelData);
 
@@ -1192,10 +1194,16 @@ set(data.messageText, 'String', sprintf( ...
 end
 
 function startSimulationCallback(~, ~, figureHandle)
+if ~ishandle(figureHandle)
+    return;
+end
 data = guidata(figureHandle);
 if isempty(data) || ~bdIsLoaded(data.modelName)
     errordlg('The Simulink model is not loaded.', ...
         'Simulation Start Failed');
+    return;
+end
+if data.simulationStartInProgress
     return;
 end
 if get(data.runModePopup, 'Value') ~= 1
@@ -1204,10 +1212,13 @@ if get(data.runModePopup, 'Value') ~= 1
     return;
 end
 
+data.simulationStartInProgress = true;
+guidata(figureHandle, data);
+set(data.startSimulationButton, 'Enable', 'off');
+startCleanup = onCleanup(@() finishSimulationStart(figureHandle)); %#ok<NASGU>
+
 try
-    publishRunMode(0);
-    set_param([data.applicationPath '/Run Mode'], 'Value', 'uint8(0)');
-    set_param(data.modelName, 'SimulationCommand', 'update');
+    % Inspect state before changing data or resetting the visualizer.
     simulationStatus = get_param(data.modelName, 'SimulationStatus');
     if strcmp(simulationStatus, 'running')
         set(data.messageText, 'String', ...
@@ -1220,7 +1231,14 @@ try
             'Simulation continued. Robot Simulation is updating.');
         return;
     end
+    if ~strcmp(simulationStatus, 'stopped')
+        set(data.messageText, 'String', ...
+            'Simulation is busy. No additional start was requested.');
+        return;
+    end
 
+    publishRunMode(0);
+    set_param([data.applicationPath '/Run Mode'], 'Value', 'uint8(0)');
     holdPosition = zeros(double(data.info.axisCount), 1);
     set_param([data.applicationPath '/Joint Goal'], ...
         'Value', columnVectorExpression(holdPosition));
@@ -1228,6 +1246,7 @@ try
     set_param(data.modelName, 'EnablePacing', 'on');
     set_param(data.modelName, 'PacingRate', '1');
     SimulationModule('reset_visualizer');
+    % Start performs its own update; do not compile a second time beforehand.
     set_param(data.modelName, 'SimulationCommand', 'start');
     set(data.messageText, 'String', ...
         ['Simulation started at 1x wall-clock pace and is holding its ' ...
@@ -1236,6 +1255,22 @@ try
 catch simulationError
     errordlg(simulationError.message, 'Simulation Start Failed');
     set(data.messageText, 'String', 'Simulation failed to start.');
+end
+end
+
+function finishSimulationStart(figureHandle)
+if ~ishandle(figureHandle)
+    return;
+end
+% Re-read current panel data so timer/status changes are not overwritten.
+data = guidata(figureHandle);
+if isempty(data)
+    return;
+end
+data.simulationStartInProgress = false;
+guidata(figureHandle, data);
+if ishandle(data.startSimulationButton)
+    set(data.startSimulationButton, 'Enable', 'on');
 end
 end
 
