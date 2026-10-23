@@ -48,7 +48,11 @@
     ]
   },
   "ControllerConfig": {
-    "planner": "joint_linear",
+    "trajectory_files": {
+      "joint": "JointLinearPlanner.m",
+      "cartesian": "CartesianLineTrajectory.m",
+      "excitation": "ExcitationTrajectory.m"
+    },
     "cartesian_linear_velocity": 0.1,
     "cartesian_angular_velocity_deg_s": 30
   },

@@ -34,6 +34,15 @@ if nargin < 4 || isempty(ProjectConfig)
     ProjectConfig = evalin('base', 'ProjectConfig');
 end
 
+if strcmp(action, 'select_trajectory_files')
+    selectJointTrajectoryFunction(modelName, ...
+        ProjectConfig.ControllerConfig.trajectory_files.joint);
+    if nargout > 0
+        varargout{1} = [];
+    end
+    return;
+end
+
 ControllerInfo = validateControllerConfiguration(RobotModel, ProjectConfig);
 if strcmp(action, 'apply')
     synchronizeController(modelName, ControllerInfo, ProjectConfig);
@@ -71,13 +80,12 @@ if isempty(chains) || ~isstruct(chains)
 end
 
 config = ProjectConfig.ControllerConfig;
-requireFields(config, {'planner', 'axis_joint_names', ...
+requireFields(config, {'planner', 'trajectory_files', 'axis_joint_names', ...
     'velocity_limit_rad_s', 'planner_file', ...
     'cartesian_linear_velocity', 'cartesian_angular_velocity_rad_s'}, ...
     'ProjectConfig.ControllerConfig');
 axisJointNames = {axesConfig.joint_name};
-if ~strcmp(config.planner, 'joint_linear') || ...
-        ~isequal(axisJointNames, config.axis_joint_names)
+if ~isequal(axisJointNames, config.axis_joint_names)
     error('ControllerModule:TrajectoryConfiguration', ...
         'Controller trajectory configuration does not match hardware axes.');
 end
@@ -147,7 +155,8 @@ ControllerInfo.chainEndEffectorLinkNames = chainEndEffectorLinkNames;
 ControllerInfo.chainAxisMap = chainAxisMap;
 ControllerInfo.poseGoalWidth = uint32(7 * chainCount);
 ControllerInfo.planner = config.planner;
-ControllerInfo.plannerFile = config.planner_file;
+ControllerInfo.plannerFile = config.trajectory_files.joint;
+ControllerInfo.trajectoryFiles = config.trajectory_files;
 ControllerInfo.velocityLimit = double(config.velocity_limit_rad_s(:));
 ControllerInfo.cartesianLinearVelocity = ...
     double(config.cartesian_linear_velocity);
@@ -492,7 +501,7 @@ if numel(chart) ~= 1
     error('ControllerModule:PlannerChart', ...
         'Unable to locate the generated Joint Linear Planner chart.');
 end
-chart.Script = plannerWrapperScript();
+chart.Script = plannerWrapperScript(ControllerInfo.plannerFile);
 
 outputNames = {'q_ref', 'dq_ref', 'ddq_ref'};
 for outputIndex = 1:numel(outputNames)
@@ -759,13 +768,46 @@ connectRootPort(modelName, controllerPath, 1, simulationPath, 1, 'q_cmd');
 connectRootPort(modelName, controllerPath, 2, simulationPath, 2, 'tau_cmd');
 end
 
-function script = plannerWrapperScript()
+function script = plannerWrapperScript(plannerFile)
+[~, plannerName, extension] = fileparts(char(plannerFile));
+if ~isvarname(plannerName) || ~strcmp(extension, '.m')
+    error('ControllerModule:JointTrajectoryFileName', 'Invalid joint trajectory filename.');
+end
 lines = { ...
     'function [q_ref,dq_ref,ddq_ref] = GenerateReferences(q_goal,q_goal_ik,q_real,dq_real,command_mode,chain_selection,velocity_limit,Ts,chain_axis_map)' ...
     '%#codegen' ...
-    '[q_ref,dq_ref,ddq_ref] = JointLinearPlanner(q_goal,q_goal_ik,q_real,dq_real,velocity_limit,Ts,command_mode,chain_selection,chain_axis_map);' ...
+    ['[q_ref,dq_ref,ddq_ref] = ' plannerName '(q_goal,q_goal_ik,q_real,dq_real,velocity_limit,Ts,command_mode,chain_selection,chain_axis_map);'] ...
     'end'};
 script = sprintf('%s\n', lines{:});
+end
+
+function selectJointTrajectoryFunction(modelName, plannerFile)
+% Only select the joint algorithm. Cartesian/excitation remain reserved.
+% The existing chart interface, blocks and lines are never rebuilt here.
+if ~bdIsLoaded(modelName)
+    return;
+end
+path = [modelName '/Controller/Trajectory Generator/Joint Linear Planner'];
+if getSimulinkBlockHandle(path) == -1
+    return;
+end
+root = sfroot;
+chart = root.find('-isa', 'Stateflow.EMChart', 'Path', path);
+if numel(chart) ~= 1
+    error('ControllerModule:PlannerChart', 'Unable to locate the joint planner chart.');
+end
+newScript = plannerWrapperScript(plannerFile);
+if strcmp(chart.Script, newScript)
+    return;
+end
+if any(strcmp(get_param(modelName, 'SimulationStatus'), ...
+        {'running', 'paused', 'terminating'}))
+    warning('ControllerModule:JointTrajectoryChangeDeferred', ...
+        'Stop the current run; the joint planner change applies at the next initialization.');
+    return;
+end
+chart.Script = newScript;
+fprintf('Joint trajectory selected: %s; existing interface and wiring unchanged.\n', plannerFile);
 end
 
 function script = ikWrapperScript(ControllerInfo)
@@ -857,6 +899,7 @@ connectBlockPortsIfMissing(controllerPath, controlLawPath, 3, modePath, 1);
 end
 
 function refreshControllerParameters(controllerPath, ControllerInfo)
+selectJointTrajectoryFunction(bdroot(controllerPath), ControllerInfo.plannerFile);
 velocityPath = [controllerPath '/Trajectory Generator/Joint Velocity Limit'];
 sampleTimePath = [controllerPath '/Trajectory Generator/Ts'];
 chainMapPath = [controllerPath '/Trajectory Generator/Chain Axis Map'];

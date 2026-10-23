@@ -40,6 +40,9 @@ addpath(interfaceFolder);
 addpath(applicationFolder);
 addpath(controllerFolder);
 addpath(trajectoryGeneratorFolder);
+addpath(fullfile(trajectoryGeneratorFolder, 'Joint'));
+addpath(fullfile(trajectoryGeneratorFolder, 'Cartesian'));
+addpath(fullfile(trajectoryGeneratorFolder, 'Excitation'));
 addpath(kinematicsIkFolder);
 addpath(controlLawFolder);
 addpath(safetyFolder);
@@ -75,6 +78,9 @@ if strcmpi(char(action), 'apply') && ~isempty(modelName)
     end
     InterfaceModule(char(modelName), 'apply', RobotModel, ProjectConfig);
     SafetyModule(char(modelName), 'apply', RobotModel, ProjectConfig);
+elseif strcmpi(char(action), 'load') && ~isempty(modelName)
+    % Update only the selected joint function call, without rebuilding.
+    ControllerModule(char(modelName), 'select_trajectory_files', RobotModel, ProjectConfig);
 end
 assignin('base', 'RobotModel', RobotModel);
 assignin('base', 'ProjectConfig', ProjectConfig);
