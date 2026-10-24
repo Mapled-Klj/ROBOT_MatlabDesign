@@ -88,7 +88,8 @@ end
 function ProjectConfig = normalizeAndValidate(raw, RobotModel, ...
         projectRoot, configFile, rawText)
 requireFields(raw, {'RobotModelConfig', 'RealTimeTargetConfig', 'Ts', ...
-    'IKConfig', 'ControllerConfig', 'HardwareConfig'}, 'root');
+    'IKConfig', 'ControllerConfig', 'HardwareConfig', ...
+    'DataRecorderConfig'}, 'root');
 
 ProjectConfig = struct();
 ProjectConfig.schemaVersion = getOptionalScalar(raw, 'schema_version', 1);
@@ -108,6 +109,8 @@ ProjectConfig.ControllerConfig = ...
 ProjectConfig.SafetyConfig = validateSafetyConfig( ...
     ProjectConfig.IKConfig, ProjectConfig.HardwareConfig);
 validateSampleTimes(ProjectConfig.Ts, ProjectConfig.HardwareConfig);
+ProjectConfig.DataRecorderConfig = validateDataRecorderConfig( ...
+    raw.DataRecorderConfig, ProjectConfig);
 
 ProjectConfig.validation = struct();
 ProjectConfig.validation.isValid = true;
@@ -120,6 +123,61 @@ ProjectConfig.validation.axisCount = ...
     uint32(numel(ProjectConfig.HardwareConfig.axes));
 ProjectConfig.signature = makeSignature(rawText, ...
     ProjectConfig.HardwareConfig.masters, RobotModel);
+end
+
+function config = validateDataRecorderConfig(config, ProjectConfig)
+requireFields(config, {'output_directory', 'scope_number', ...
+    'buffer_samples', 'decimation', 'write_size_bytes'}, ...
+    'DataRecorderConfig');
+folder = requireText(config.output_directory, ...
+    'DataRecorderConfig.output_directory');
+if isAbsolutePath(folder)
+    error('SystemConfig:RecorderRelativePath', ...
+        'DataRecorderConfig.output_directory must be project-relative.');
+end
+root = canonicalPath(ProjectConfig.projectRoot);
+destination = canonicalPath(fullfile(root, normalizeSeparators(folder)));
+prefix = [root filesep];
+if ~strncmpi(destination, prefix, numel(prefix))
+    error('SystemConfig:RecorderOutsideProject', ...
+        'DataRecorderConfig.output_directory must stay inside the project.');
+end
+config.output_directory = normalizeSeparators(folder);
+config.scope_number = requirePositiveInteger(config.scope_number, ...
+    'DataRecorderConfig.scope_number');
+if config.scope_number > 20
+    error('SystemConfig:RecorderScopeNumber', ...
+        'DataRecorderConfig.scope_number must be between 1 and 20.');
+end
+config.buffer_samples = requirePositiveInteger(config.buffer_samples, ...
+    'DataRecorderConfig.buffer_samples');
+config.decimation = requirePositiveInteger(config.decimation, ...
+    'DataRecorderConfig.decimation');
+config.write_size_bytes = requirePositiveInteger(config.write_size_bytes, ...
+    'DataRecorderConfig.write_size_bytes');
+if mod(config.write_size_bytes, 512) ~= 0
+    error('SystemConfig:RecorderWriteSize', ...
+        'DataRecorderConfig.write_size_bytes must be a multiple of 512.');
+end
+channelCount = 6*numel(ProjectConfig.HardwareConfig.axes) + 7;
+if config.buffer_samples * channelCount * 8 < config.write_size_bytes
+    error('SystemConfig:RecorderBufferTooSmall', ...
+        'Recorder memory buffer must hold at least one write_size_bytes block.');
+end
+config.sample_time = ProjectConfig.Ts;
+config.record_period = ProjectConfig.Ts * config.decimation;
+% Embed a 48-bit exact-in-double token in every target sample. Besides
+% checking the deployed axis mapping, this distinguishes valid all-zero
+% robot states from zero padding at the end of an interrupted File Scope.
+schema = struct('version', 1, 'Ts', ProjectConfig.Ts, ...
+    'axes', ProjectConfig.HardwareConfig.axes);
+digest = java.security.MessageDigest.getInstance('SHA-256');
+digest.update(unicode2native(jsonencode(schema), 'UTF-8'));
+bytes = typecast(digest.digest(), 'uint8');
+config.schema_token = hex2dec(reshape(dec2hex(bytes(1:6), 2).', 1, []));
+if config.schema_token == 0
+    config.schema_token = 1;
+end
 end
 
 function RealTimeTargetConfig = validateRealTimeTargetConfig( ...
@@ -1326,6 +1384,7 @@ assignin('base', 'IKConfig', ProjectConfig.IKConfig);
 assignin('base', 'ControllerConfig', ProjectConfig.ControllerConfig);
 assignin('base', 'SafetyConfig', ProjectConfig.SafetyConfig);
 assignin('base', 'HardwareConfig', ProjectConfig.HardwareConfig);
+assignin('base', 'DataRecorderConfig', ProjectConfig.DataRecorderConfig);
 if ~evalin('base', 'exist(''RUN_MODE'', ''var'') == 1') || ...
         ~any(double(evalin('base', 'RUN_MODE')) == [0 1])
     assignin('base', 'RUN_MODE', uint8(0));

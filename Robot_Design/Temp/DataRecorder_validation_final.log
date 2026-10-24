@@ -1,0 +1,247 @@
+[警告: 名称不存在或不是目录: C:\Users\Maple Leaf\Desktop\Robot_Matlab\Robot_Design\DynamicsIdentification] 
+ 
+要开始，请键入以下项之一: helpwin、helpdesk 或 demo。
+有关产品信息，请访问 www.mathworks.com。
+ 
+
+Robot: Marvin M6-S-CCS-696-V4.0_Base_and_Stand_Asm urdf
+Links: 20 | Joints: 19 | Actuated joints: 14 | DoF: 14
+Base frame: Link_Base
+End-effector frames: not configured (set by SystemConfig)
+Detected leaf-frame candidates: TCP_Link_L, TCP_Link_R
+
+Joint inventory (all URDF joints, including fixed):
+    ID       Type         JointName       ChildLink      LowerLimitDeg    UpperLimitDeg
+    __    __________    _____________    ____________    _____________    _____________
+
+     0    "fixed"       "Joint_Stand"    "Link_Stand"         NaN              NaN     
+     1    "fixed"       "Joint0_L"       "Base_L"             NaN              NaN     
+     2    "revolute"    "Joint1_L"       "Link1_L"           -178              178     
+     3    "revolute"    "Joint2_L"       "Link2_L"           -120              120     
+     4    "revolute"    "Joint3_L"       "Link3_L"           -178              178     
+     5    "revolute"    "Joint4_L"       "Link4_L"           -145               60     
+     6    "revolute"    "Joint5_L"       "Link5_L"           -178              178     
+     7    "revolute"    "Joint6_L"       "Link6_L"            -60               60     
+     8    "revolute"    "Joint7_L"       "Link7_L"            -90               90     
+     9    "fixed"       "JointTCP_L"     "TCP_Link_L"         NaN              NaN     
+    10    "fixed"       "Joint0_R"       "Base_R"             NaN              NaN     
+    11    "revolute"    "Joint1_R"       "Link1_R"           -178              178     
+    12    "revolute"    "Joint2_R"       "Link2_R"           -120              120     
+    13    "revolute"    "Joint3_R"       "Link3_R"           -178              178     
+    14    "revolute"    "Joint4_R"       "Link4_R"           -145               60     
+    15    "revolute"    "Joint5_R"       "Link5_R"           -178              178     
+    16    "revolute"    "Joint6_R"       "Link6_R"            -60               60     
+    17    "revolute"    "Joint7_R"       "Link7_R"            -90               90     
+    18    "fixed"       "JointTCP_R"     "TCP_Link_R"         NaN              NaN     
+
+Link inventory (including the base link):
+    ID      LinkName       ParentJoint      Mass  
+    __    ____________    _____________    _______
+
+     1    "Link_Base"     ""                74.515
+     2    "Link_Stand"    "Joint_Stand"       3.52
+     3    "Base_L"        "Joint0_L"        1.1962
+     4    "Link1_L"       "Joint1_L"        1.9705
+     5    "Link2_L"       "Joint2_L"         2.244
+     6    "Link3_L"       "Joint3_L"        1.9242
+     7    "Link4_L"       "Joint4_L"        1.6085
+     8    "Link5_L"       "Joint5_L"        2.0883
+     9    "Link6_L"       "Joint6_L"       0.72496
+    10    "Link7_L"       "Joint7_L"       0.68606
+    11    "TCP_Link_L"    "JointTCP_L"           0
+    12    "Base_R"        "Joint0_R"        1.1962
+    13    "Link1_R"       "Joint1_R"        1.9705
+    14    "Link2_R"       "Joint2_R"         2.244
+    15    "Link3_R"       "Joint3_R"        1.9242
+    16    "Link4_R"       "Joint4_R"        1.6085
+    17    "Link5_R"       "Joint5_R"        2.0883
+    18    "Link6_R"       "Joint6_R"       0.72496
+    19    "Link7_R"       "Joint7_R"       0.68606
+    20    "TCP_Link_R"    "JointTCP_R"           0
+
+ModelInit saved: C:\Users\Maple Leaf\Desktop\Robot_Matlab\Robot_Design\Initialization\ModelInit\RobotDescription\Tianji_Marvin_M6CCS\model.mat
+SystemConfig loaded: 2 kinematic chain(s), 2 EtherCAT master(s), 14 hardware axis/axes. Controller planner: JointLinearPlanner.m.
+
+Robot: Marvin M6-S-CCS-696-V4.0_Base_and_Stand_Asm urdf
+Links: 20 | Joints: 19 | Actuated joints: 14 | DoF: 14
+Base frame: Link_Base
+End-effector frames: not configured (set by SystemConfig)
+Detected leaf-frame candidates: TCP_Link_L, TCP_Link_R
+
+Joint inventory (all URDF joints, including fixed):
+    ID       Type         JointName       ChildLink      LowerLimitDeg    UpperLimitDeg
+    __    __________    _____________    ____________    _____________    _____________
+
+     0    "fixed"       "Joint_Stand"    "Link_Stand"         NaN              NaN     
+     1    "fixed"       "Joint0_L"       "Base_L"             NaN              NaN     
+     2    "revolute"    "Joint1_L"       "Link1_L"           -178              178     
+     3    "revolute"    "Joint2_L"       "Link2_L"           -120              120     
+     4    "revolute"    "Joint3_L"       "Link3_L"           -178              178     
+     5    "revolute"    "Joint4_L"       "Link4_L"           -145               60     
+     6    "revolute"    "Joint5_L"       "Link5_L"           -178              178     
+     7    "revolute"    "Joint6_L"       "Link6_L"            -60               60     
+     8    "revolute"    "Joint7_L"       "Link7_L"            -90               90     
+     9    "fixed"       "JointTCP_L"     "TCP_Link_L"         NaN              NaN     
+    10    "fixed"       "Joint0_R"       "Base_R"             NaN              NaN     
+    11    "revolute"    "Joint1_R"       "Link1_R"           -178              178     
+    12    "revolute"    "Joint2_R"       "Link2_R"           -120              120     
+    13    "revolute"    "Joint3_R"       "Link3_R"           -178              178     
+    14    "revolute"    "Joint4_R"       "Link4_R"           -145               60     
+    15    "revolute"    "Joint5_R"       "Link5_R"           -178              178     
+    16    "revolute"    "Joint6_R"       "Link6_R"            -60               60     
+    17    "revolute"    "Joint7_R"       "Link7_R"            -90               90     
+    18    "fixed"       "JointTCP_R"     "TCP_Link_R"         NaN              NaN     
+
+Link inventory (including the base link):
+    ID      LinkName       ParentJoint      Mass  
+    __    ____________    _____________    _______
+
+     1    "Link_Base"     ""                74.515
+     2    "Link_Stand"    "Joint_Stand"       3.52
+     3    "Base_L"        "Joint0_L"        1.1962
+     4    "Link1_L"       "Joint1_L"        1.9705
+     5    "Link2_L"       "Joint2_L"         2.244
+     6    "Link3_L"       "Joint3_L"        1.9242
+     7    "Link4_L"       "Joint4_L"        1.6085
+     8    "Link5_L"       "Joint5_L"        2.0883
+     9    "Link6_L"       "Joint6_L"       0.72496
+    10    "Link7_L"       "Joint7_L"       0.68606
+    11    "TCP_Link_L"    "JointTCP_L"           0
+    12    "Base_R"        "Joint0_R"        1.1962
+    13    "Link1_R"       "Joint1_R"        1.9705
+    14    "Link2_R"       "Joint2_R"         2.244
+    15    "Link3_R"       "Joint3_R"        1.9242
+    16    "Link4_R"       "Joint4_R"        1.6085
+    17    "Link5_R"       "Joint5_R"        2.0883
+    18    "Link6_R"       "Joint6_R"       0.72496
+    19    "Link7_R"       "Joint7_R"       0.68606
+    20    "TCP_Link_R"    "JointTCP_R"           0
+
+ModelInit saved: C:\Users\Maple Leaf\Desktop\Robot_Matlab\Robot_Design\Initialization\ModelInit\RobotDescription\Tianji_Marvin_M6CCS\model.mat
+SystemConfig loaded: 2 kinematic chain(s), 2 EtherCAT master(s), 14 hardware axis/axes. Controller planner: JointLinearPlanner.m.
+RECORDER_SAVED: new subsystem and source files saved.
+RECORDER_TOPOLOGY_PASS
+RECORDER_DECODE_PASS: 1 axes
+RECORDER_DECODE_PASS: 6 axes
+RECORDER_DECODE_PASS: 14 axes
+
+Robot: Marvin M6-S-CCS-696-V4.0_Base_and_Stand_Asm urdf
+Links: 20 | Joints: 19 | Actuated joints: 14 | DoF: 14
+Base frame: Link_Base
+End-effector frames: not configured (set by SystemConfig)
+Detected leaf-frame candidates: TCP_Link_L, TCP_Link_R
+
+Joint inventory (all URDF joints, including fixed):
+    ID       Type         JointName       ChildLink      LowerLimitDeg    UpperLimitDeg
+    __    __________    _____________    ____________    _____________    _____________
+
+     0    "fixed"       "Joint_Stand"    "Link_Stand"         NaN              NaN     
+     1    "fixed"       "Joint0_L"       "Base_L"             NaN              NaN     
+     2    "revolute"    "Joint1_L"       "Link1_L"           -178              178     
+     3    "revolute"    "Joint2_L"       "Link2_L"           -120              120     
+     4    "revolute"    "Joint3_L"       "Link3_L"           -178              178     
+     5    "revolute"    "Joint4_L"       "Link4_L"           -145               60     
+     6    "revolute"    "Joint5_L"       "Link5_L"           -178              178     
+     7    "revolute"    "Joint6_L"       "Link6_L"            -60               60     
+     8    "revolute"    "Joint7_L"       "Link7_L"            -90               90     
+     9    "fixed"       "JointTCP_L"     "TCP_Link_L"         NaN              NaN     
+    10    "fixed"       "Joint0_R"       "Base_R"             NaN              NaN     
+    11    "revolute"    "Joint1_R"       "Link1_R"           -178              178     
+    12    "revolute"    "Joint2_R"       "Link2_R"           -120              120     
+    13    "revolute"    "Joint3_R"       "Link3_R"           -178              178     
+    14    "revolute"    "Joint4_R"       "Link4_R"           -145               60     
+    15    "revolute"    "Joint5_R"       "Link5_R"           -178              178     
+    16    "revolute"    "Joint6_R"       "Link6_R"            -60               60     
+    17    "revolute"    "Joint7_R"       "Link7_R"            -90               90     
+    18    "fixed"       "JointTCP_R"     "TCP_Link_R"         NaN              NaN     
+
+Link inventory (including the base link):
+    ID      LinkName       ParentJoint      Mass  
+    __    ____________    _____________    _______
+
+     1    "Link_Base"     ""                74.515
+     2    "Link_Stand"    "Joint_Stand"       3.52
+     3    "Base_L"        "Joint0_L"        1.1962
+     4    "Link1_L"       "Joint1_L"        1.9705
+     5    "Link2_L"       "Joint2_L"         2.244
+     6    "Link3_L"       "Joint3_L"        1.9242
+     7    "Link4_L"       "Joint4_L"        1.6085
+     8    "Link5_L"       "Joint5_L"        2.0883
+     9    "Link6_L"       "Joint6_L"       0.72496
+    10    "Link7_L"       "Joint7_L"       0.68606
+    11    "TCP_Link_L"    "JointTCP_L"           0
+    12    "Base_R"        "Joint0_R"        1.1962
+    13    "Link1_R"       "Joint1_R"        1.9705
+    14    "Link2_R"       "Joint2_R"         2.244
+    15    "Link3_R"       "Joint3_R"        1.9242
+    16    "Link4_R"       "Joint4_R"        1.6085
+    17    "Link5_R"       "Joint5_R"        2.0883
+    18    "Link6_R"       "Joint6_R"       0.72496
+    19    "Link7_R"       "Joint7_R"       0.68606
+    20    "TCP_Link_R"    "JointTCP_R"           0
+
+ModelInit saved: C:\Users\Maple Leaf\Desktop\Robot_Matlab\Robot_Design\Initialization\ModelInit\RobotDescription\Tianji_Marvin_M6CCS\model.mat
+SystemConfig loaded: 2 kinematic chain(s), 2 EtherCAT master(s), 14 hardware axis/axes. Controller planner: JointLinearPlanner.m.
+RECORDER_SIMULATION_UPDATE_PASS
+RECORDER_PANEL_PASS
+
+Robot: Marvin M6-S-CCS-696-V4.0_Base_and_Stand_Asm urdf
+Links: 20 | Joints: 19 | Actuated joints: 14 | DoF: 14
+Base frame: Link_Base
+End-effector frames: not configured (set by SystemConfig)
+Detected leaf-frame candidates: TCP_Link_L, TCP_Link_R
+
+Joint inventory (all URDF joints, including fixed):
+    ID       Type         JointName       ChildLink      LowerLimitDeg    UpperLimitDeg
+    __    __________    _____________    ____________    _____________    _____________
+
+     0    "fixed"       "Joint_Stand"    "Link_Stand"         NaN              NaN     
+     1    "fixed"       "Joint0_L"       "Base_L"             NaN              NaN     
+     2    "revolute"    "Joint1_L"       "Link1_L"           -178              178     
+     3    "revolute"    "Joint2_L"       "Link2_L"           -120              120     
+     4    "revolute"    "Joint3_L"       "Link3_L"           -178              178     
+     5    "revolute"    "Joint4_L"       "Link4_L"           -145               60     
+     6    "revolute"    "Joint5_L"       "Link5_L"           -178              178     
+     7    "revolute"    "Joint6_L"       "Link6_L"            -60               60     
+     8    "revolute"    "Joint7_L"       "Link7_L"            -90               90     
+     9    "fixed"       "JointTCP_L"     "TCP_Link_L"         NaN              NaN     
+    10    "fixed"       "Joint0_R"       "Base_R"             NaN              NaN     
+    11    "revolute"    "Joint1_R"       "Link1_R"           -178              178     
+    12    "revolute"    "Joint2_R"       "Link2_R"           -120              120     
+    13    "revolute"    "Joint3_R"       "Link3_R"           -178              178     
+    14    "revolute"    "Joint4_R"       "Link4_R"           -145               60     
+    15    "revolute"    "Joint5_R"       "Link5_R"           -178              178     
+    16    "revolute"    "Joint6_R"       "Link6_R"            -60               60     
+    17    "revolute"    "Joint7_R"       "Link7_R"            -90               90     
+    18    "fixed"       "JointTCP_R"     "TCP_Link_R"         NaN              NaN     
+
+Link inventory (including the base link):
+    ID      LinkName       ParentJoint      Mass  
+    __    ____________    _____________    _______
+
+     1    "Link_Base"     ""                74.515
+     2    "Link_Stand"    "Joint_Stand"       3.52
+     3    "Base_L"        "Joint0_L"        1.1962
+     4    "Link1_L"       "Joint1_L"        1.9705
+     5    "Link2_L"       "Joint2_L"         2.244
+     6    "Link3_L"       "Joint3_L"        1.9242
+     7    "Link4_L"       "Joint4_L"        1.6085
+     8    "Link5_L"       "Joint5_L"        2.0883
+     9    "Link6_L"       "Joint6_L"       0.72496
+    10    "Link7_L"       "Joint7_L"       0.68606
+    11    "TCP_Link_L"    "JointTCP_L"           0
+    12    "Base_R"        "Joint0_R"        1.1962
+    13    "Link1_R"       "Joint1_R"        1.9705
+    14    "Link2_R"       "Joint2_R"         2.244
+    15    "Link3_R"       "Joint3_R"        1.9242
+    16    "Link4_R"       "Joint4_R"        1.6085
+    17    "Link5_R"       "Joint5_R"        2.0883
+    18    "Link6_R"       "Joint6_R"       0.72496
+    19    "Link7_R"       "Joint7_R"       0.68606
+    20    "TCP_Link_R"    "JointTCP_R"           0
+
+ModelInit saved: C:\Users\Maple Leaf\Desktop\Robot_Matlab\Robot_Design\Initialization\ModelInit\RobotDescription\Tianji_Marvin_M6CCS\model.mat
+SystemConfig loaded: 2 kinematic chain(s), 2 EtherCAT master(s), 14 hardware axis/axes. Controller planner: JointLinearPlanner.m.
+RECORDER_HARDWARE_UPDATE_PASS (compile/update only, no execution)
+RECORDER_UNIT_PASS: decode 1/6/14 axes; target-time/padding/fault-state/guards/panel checks passed.
+RECORDER_ALL_TESTS_PASS

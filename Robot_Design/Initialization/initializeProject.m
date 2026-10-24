@@ -33,6 +33,7 @@ kinematicsIkFolder = fullfile(controllerFolder, 'Kinematics', 'IK');
 controlLawFolder = fullfile(controllerFolder, 'ControlLaw');
 safetyFolder = fullfile(projectRoot, 'Safety');
 velocityLimitFolder = fullfile(safetyFolder, 'VelocityLimit');
+dataRecorderFolder = fullfile(projectRoot, 'DataRecorder');
 addpath(modelInitFolder);
 addpath(systemConfigFolder);
 addpath(simulationFolder);
@@ -47,6 +48,7 @@ addpath(kinematicsIkFolder);
 addpath(controlLawFolder);
 addpath(safetyFolder);
 addpath(velocityLimitFolder);
+addpath(dataRecorderFolder);
 configureGeneratedFileStorage(projectRoot);
 
 if nargin >= 1 && ~isempty(urdfFile)
@@ -78,6 +80,7 @@ if strcmpi(char(action), 'apply') && ~isempty(modelName)
     end
     InterfaceModule(char(modelName), 'apply', RobotModel, ProjectConfig);
     SafetyModule(char(modelName), 'apply', RobotModel, ProjectConfig);
+    DataRecorderModule('apply', char(modelName), ProjectConfig);
 elseif strcmpi(char(action), 'load') && ~isempty(modelName)
     % Update only the selected joint function call, without rebuilding.
     ControllerModule(char(modelName), 'select_trajectory_files', RobotModel, ProjectConfig);

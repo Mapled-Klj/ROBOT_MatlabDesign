@@ -748,7 +748,7 @@ figureWidth = 1000;
 topMargin = 30;
 sectionGap = 20;
 rowGap = 10;
-bottomMargin = 65;
+bottomMargin = 110;
 figureHeight = topMargin + topPanelHeight + sectionGap + ...
     rowCount * chainPanelHeight + (rowCount - 1) * rowGap + bottomMargin;
 topPanelY = figureHeight - topMargin - topPanelHeight;
@@ -911,6 +911,33 @@ messageText = uicontrol('Parent', figureHandle, ...
     'HorizontalAlignment', 'left', ...
     'Position', [715 20 265 26]);
 
+recordStartButton = uicontrol('Parent', figureHandle, ...
+    'Style', 'pushbutton', 'String', 'Start Recording', ...
+    'Tag', 'StartRecordingButton', ...
+    'Interruptible', 'off', 'BusyAction', 'cancel', ...
+    'Position', [20 63 175 30], ...
+    'Callback', @(source, event) ...
+        recorderCallback('start', figureHandle));
+recordStopButton = uicontrol('Parent', figureHandle, ...
+    'Style', 'pushbutton', 'String', 'Stop Recording', ...
+    'Tag', 'StopRecordingButton', ...
+    'Interruptible', 'off', 'BusyAction', 'cancel', ...
+    'Position', [210 63 175 30], ...
+    'Callback', @(source, event) ...
+        recorderCallback('stop', figureHandle));
+recordSaveButton = uicontrol('Parent', figureHandle, ...
+    'Style', 'pushbutton', 'String', 'Save Pending Recording', ...
+    'Tag', 'SaveRecordingButton', ...
+    'Interruptible', 'off', 'BusyAction', 'cancel', ...
+    'Position', [400 63 175 30], ...
+    'Callback', @(source, event) ...
+        recorderCallback('save', figureHandle));
+recordStatusText = uicontrol('Parent', figureHandle, ...
+    'Style', 'text', 'Tag', 'RecordingStatusText', ...
+    'String', 'Hardware recording only.', ...
+    'HorizontalAlignment', 'left', ...
+    'Position', [590 63 390 30]);
+
 panelData = struct();
 panelData.modelName = modelName;
 panelData.applicationPath = applicationPath;
@@ -931,6 +958,11 @@ panelData.clearSafetyButton = clearSafetyButton;
 panelData.messageText = messageText;
 panelData.lastSafetyFault = false;
 panelData.simulationStartInProgress = false;
+panelData.recordStartButton = recordStartButton;
+panelData.recordStopButton = recordStopButton;
+panelData.recordSaveButton = recordSaveButton;
+panelData.recordStatusText = recordStatusText;
+panelData.recordingBusy = false;
 panelData.timer = [];
 guidata(figureHandle, panelData);
 
@@ -1382,6 +1414,57 @@ end
 data.lastSafetyFault = safetyFault;
 guidata(figureHandle, data);
 setTargetControlsEnabled(figureHandle);
+refreshRecorderControls(figureHandle);
+end
+
+function recorderCallback(action, figureHandle)
+data = guidata(figureHandle);
+if data.recordingBusy
+    return;
+end
+if strcmp(action, 'start') && get(data.runModePopup, 'Value') ~= 2
+    errordlg('DataRecorder records real hardware only. Select Hardware first.', ...
+        'Data Recorder', 'modal');
+    return;
+end
+data.recordingBusy = true;
+guidata(figureHandle, data);
+cleanup = onCleanup(@() finishRecorderAction(figureHandle)); %#ok<NASGU>
+refreshRecorderControls(figureHandle);
+try
+    state = DataRecorderModule(action, data.modelName);
+    set(data.recordStatusText, 'String', state.message, ...
+        'TooltipString', state.message);
+catch recorderError
+    errordlg(recorderError.message, 'Data Recorder', 'modal');
+end
+end
+
+function finishRecorderAction(figureHandle)
+if ~ishandle(figureHandle)
+    return;
+end
+data = guidata(figureHandle);
+data.recordingBusy = false;
+guidata(figureHandle, data);
+refreshRecorderControls(figureHandle);
+end
+
+function refreshRecorderControls(figureHandle)
+data = guidata(figureHandle);
+state = DataRecorderModule('status', data.modelName);
+hardware = get(data.runModePopup, 'Value') == 2;
+busy = data.recordingBusy;
+startAllowed = hardware && ~busy && ...
+    any(strcmp(state.phase, {'idle', 'saved'}));
+stopAllowed = ~busy && strcmp(state.phase, 'recording');
+saveAllowed = ~busy && strcmp(state.phase, 'pending');
+options = {'off', 'on'};
+set(data.recordStartButton, 'Enable', options{1+startAllowed});
+set(data.recordStopButton, 'Enable', options{1+stopAllowed});
+set(data.recordSaveButton, 'Enable', options{1+saveAllowed});
+set(data.recordStatusText, 'String', state.message, ...
+    'TooltipString', state.message);
 end
 
 function value = readRuntimeDisplayScalar(blockPath, fallback)

@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 9,
   "RobotModelConfig": {
     "description_folder": "RobotDescription/Tianji_Marvin_M6CCS"
   },
@@ -8,6 +8,13 @@
     "connection_type": "ethernet"
   },
   "Ts": 0.001,
+  "DataRecorderConfig": {
+    "output_directory": "DataRecorder/Data",
+    "scope_number": 1,
+    "buffer_samples": 4096,
+    "decimation": 1,
+    "write_size_bytes": 65536
+  },
   "IKConfig": {
     "velocity_unit": "deg/s",
     "chains": [
