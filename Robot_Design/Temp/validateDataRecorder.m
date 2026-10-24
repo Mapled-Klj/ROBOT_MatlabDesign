@@ -17,12 +17,15 @@ try
     assert(strcmp(get_param(scopePath, 'scopetype'), 'File'));
     assert(strcmp(get_param(scopePath, 'interleave'), 'DataRecorderConfig.decimation'));
     recorderPorts = get_param([modelName '/DataRecorder'], 'PortHandles');
-    assert(numel(recorderPorts.Inport) == 11);
+    assert(numel(recorderPorts.Inport) == 6);
+    expectedFields = {'q_real','dq_real','ddq_real','tau_real','q_cmd','tau_cmd'};
+    assert(isequal(info.fields, expectedFields));
+    assert(info.signalCount == 6*numel(ProjectConfig.HardwareConfig.axes)+1);
     for k = 1:numel(recorderPorts.Inport)
         assert(get_param(recorderPorts.Inport(k), 'Line') ~= -1);
     end
     fprintf('RECORDER_TOPOLOGY_PASS\n');
-    % Synthetic records verify actual timestamps, stationary/fault samples,
+    % Synthetic records verify actual timestamps, all-axis samples,
     % padding removal, corruption detection, and variable axis counts.
     axisCount = numel(ProjectConfig.HardwareConfig.axes);
     for count = unique([1 min(6, axisCount) axisCount])
@@ -32,19 +35,21 @@ try
         session = struct('recorder', fixtureInfo, 'targetFile', 'C:\RTEST.DAT', ...
             'targetIp', '192.0.2.1', 'configSnapshot', fixture);
         data = zeros(5, fixtureInfo.signalCount+1);
-        offsets = [0 cumsum(fixtureInfo.widths)];
-        data(1:3, offsets(7)+1) = 1; % run_mode = hardware
         data(1:3, end-1) = fixtureInfo.schema_token;
         data(1:3, end) = [42.001;42.002;42.004];
         data(2:3, 1) = [0.1;0.2];
-        % controller_enable stays 0: fault/disabled data MUST be retained.
+        % Distinct values on every axis, including the last/right-hand axis.
+        data(3,1:count) = 1:count;
         decoded = struct('data', data);
         recording = DataRecorderModule('decode', modelName, decoded, session);
         assert(isequal(recording.t_target, data(1:3,end)));
         assert(max(abs(recording.time - [0;0.001;0.003])) < 1e-12);
         assert(isequal(size(recording.q_real), [3 count]));
         assert(recording.q_real(1,1) == 0);
-        assert(all(recording.controller_enable == 0));
+        assert(isequal(recording.q_real(3,:), 1:count));
+        retired = {'run_mode','operation_mode','command_mode', ...
+            'chain_selection','controller_enable'};
+        assert(~any(isfield(recording,retired)));
         assert(recording.metadata.paddingRowsRemoved == 2);
         assert(isequal(recording.metadata.sampleGapAfterRow, 2));
         assert(strcmp(recording.metadata.units.tau_real, 'drive raw unit'));
@@ -52,10 +57,6 @@ try
         bad.data(2,end) = bad.data(1,end);
         expectError(@() DataRecorderModule('decode',modelName,bad,session), ...
             'DataRecorderModule:InvalidTargetTime');
-        bad = decoded;
-        bad.data(1:3,offsets(7)+1) = 0;
-        expectError(@() DataRecorderModule('decode',modelName,bad,session), ...
-            'DataRecorderModule:NotHardwareData');
         bad = decoded;
         bad.data(2,end-1) = 0;
         expectError(@() DataRecorderModule('decode',modelName,bad,session), ...
@@ -92,7 +93,7 @@ try
     assignin('base','RUN_MODE',uint8(1));
     set_param(modelName,'SimulationCommand','update');
     fprintf('RECORDER_HARDWARE_UPDATE_PASS (compile/update only, no execution)\n');
-    fprintf('RECORDER_UNIT_PASS: variable-axis decode; target-time/padding/fault-state/guards/panel checks passed.\n');
+    fprintf('RECORDER_UNIT_PASS: six vectors only; all axes; target time/padding/guards/panel checks passed.\n');
     assignin('base','RUN_MODE',uint8(0));
     save_system(modelName);
     close_system(modelName,0);

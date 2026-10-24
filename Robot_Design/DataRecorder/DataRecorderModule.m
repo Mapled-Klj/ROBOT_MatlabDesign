@@ -71,9 +71,8 @@ info = config.DataRecorderConfig;
 info.axisNames = {config.HardwareConfig.axes.joint_name};
 info.axisCount = numel(info.axisNames);
 info.fields = {'q_real', 'dq_real', 'ddq_real', 'tau_real', ...
-    'q_cmd', 'tau_cmd', 'run_mode', 'operation_mode', 'command_mode', ...
-    'chain_selection', 'controller_enable'};
-info.widths = [repmat(info.axisCount, 1, 6), ones(1, 5)];
+    'q_cmd', 'tau_cmd'};
+info.widths = repmat(info.axisCount, 1, numel(info.fields));
 info.signalCount = sum(info.widths) + 1; % final schema/padding marker
 info.outputFolder = fullfile(config.projectRoot, info.output_directory);
 info.feedbackSampleTimes = [config.HardwareConfig.axes.sample_time];
@@ -95,6 +94,7 @@ if getSimulinkBlockHandle(path) ~= -1
     end
     % Vector dimensions are inherited; changing axis count requires no new
     % ports, fixed-size constants, or rewiring. Refresh metadata only.
+    removeAuxiliaryRecorderInputs(modelName, path);
 else
     % Place only the NEW subsystem below existing blocks; never move/resize
     % existing modules or invoke automatic layout/routing.
@@ -173,15 +173,14 @@ for k = 1:numel(info.fields)
         'Integrity', 'on', 'Deterministic', 'off', 'InitialCondition', '0');
 end
 metadata = struct('GeneratedBy', 'DataRecorderModule', ...
-    'schemaVersion', 1, 'axisCount', info.axisCount, ...
+    'schemaVersion', 2, 'axisCount', info.axisCount, ...
     'fields', {info.fields}, 'timeSource', 'SLRT File Scope target timestamp');
 set_param(path, 'UserData', metadata, 'UserDataPersistent', 'on');
 % Passive branches from the ALREADY SELECTED feedback. No feedback is
 % routed through this subsystem, and no existing line is deleted/rerouted.
 sources = {'Variant q_real', 1; 'Variant dq_real', 1; ...
     'Variant ddq_real', 1; 'Variant tau_real', 1; ...
-    'Controller', 1; 'Controller', 2; 'Application', 3; ...
-    'Controller', 3; 'Application', 5; 'Application', 6; 'Safety', 1};
+    'Controller', 1; 'Controller', 2};
 destination = get_param(path, 'PortHandles');
 for k = 1:size(sources, 1)
     source = get_param([modelName '/' sources{k,1}], 'PortHandles');
@@ -198,6 +197,61 @@ if exist(info.outputFolder, 'dir') ~= 7
     mkdir(info.outputFolder);
 end
 assignin('base', 'DataRecorderInfo', info);
+end
+
+function removeAuxiliaryRecorderInputs(modelName, path)
+% Remove only the recorder's five retired inputs and their private nodes.
+% Reverse order preserves the retained six port numbers. Other destinations
+% on Application/Controller/Safety signal branches remain connected.
+retired = {'run_mode', 'operation_mode', 'command_mode', ...
+    'chain_selection', 'controller_enable'};
+changed = false;
+for k = numel(retired):-1:1
+    inputPath = [path '/' retired{k}];
+    if getSimulinkBlockHandle(inputPath) == -1
+        continue;
+    end
+    inputNumber = str2double(get_param(inputPath, 'Port'));
+    ports = get_param(path, 'PortHandles');
+    line = get_param(ports.Inport(inputNumber), 'Line');
+    if line ~= -1
+        source = get_param(line, 'SrcPortHandle');
+        if source ~= -1
+            sourcePath = get_param(source, 'Parent');
+            relativeSource = sourcePath(numel(modelName)+2:end);
+            delete_line(modelName, ...
+                sprintf('%s/%d', relativeSource, get_param(source, 'PortNumber')), ...
+                sprintf('DataRecorder/%d', inputNumber));
+        else
+            delete_line(line);
+        end
+    end
+    nodes = {['Sample ' retired{k}], ['As double ' retired{k}], retired{k}};
+    for j = 1:numel(nodes)
+        nodePath = [path '/' nodes{j}];
+        if getSimulinkBlockHandle(nodePath) == -1
+            continue;
+        end
+        nodePorts = get_param(nodePath, 'PortHandles');
+        attached = [nodePorts.Inport nodePorts.Outport];
+        for p = 1:numel(attached)
+            attachedLine = get_param(attached(p), 'Line');
+            if attachedLine ~= -1
+                delete_line(attachedLine);
+            end
+        end
+        delete_block(nodePath);
+    end
+    changed = true;
+end
+if changed
+    muxPath = [path '/Record Sample'];
+    muxPorts = get_param(muxPath, 'PortHandles');
+    delete_line(path, 'Schema Token/1', ...
+        ['Record Sample/' num2str(numel(muxPorts.Inport))]);
+    set_param(muxPath, 'Inputs', '7');
+    add_line(path, 'Schema Token/1', 'Record Sample/7');
+end
 end
 
 function state = startRecording(modelName)
@@ -435,10 +489,6 @@ for k = 1:numel(info.fields)
     width = info.widths(k);
     recording.(info.fields{k}) = data(:, column:column+width-1);
     column = column + width;
-end
-if any(recording.run_mode ~= 1)
-    error('DataRecorderModule:NotHardwareData', ...
-        'Simulation data is not accepted by the hardware recorder.');
 end
 metadata = struct();
 metadata.timeSource = 'SLRT target File Scope acquisition timestamps';

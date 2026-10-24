@@ -159,7 +159,7 @@ if mod(config.write_size_bytes, 512) ~= 0
     error('SystemConfig:RecorderWriteSize', ...
         'DataRecorderConfig.write_size_bytes must be a multiple of 512.');
 end
-channelCount = 6*numel(ProjectConfig.HardwareConfig.axes) + 7;
+channelCount = 6*numel(ProjectConfig.HardwareConfig.axes) + 2;
 if config.buffer_samples * channelCount * 8 < config.write_size_bytes
     error('SystemConfig:RecorderBufferTooSmall', ...
         'Recorder memory buffer must hold at least one write_size_bytes block.');
@@ -169,7 +169,7 @@ config.record_period = ProjectConfig.Ts * config.decimation;
 % Embed a 48-bit exact-in-double token in every target sample. Besides
 % checking the deployed axis mapping, this distinguishes valid all-zero
 % robot states from zero padding at the end of an interrupted File Scope.
-schema = struct('version', 1, 'Ts', ProjectConfig.Ts, ...
+schema = struct('version', 2, 'Ts', ProjectConfig.Ts, ...
     'axes', ProjectConfig.HardwareConfig.axes);
 digest = java.security.MessageDigest.getInstance('SHA-256');
 digest.update(unicode2native(jsonencode(schema), 'UTF-8'));
