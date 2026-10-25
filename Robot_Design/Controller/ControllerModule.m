@@ -44,7 +44,19 @@ if strcmp(action, 'select_trajectory_files')
 end
 
 ControllerInfo = validateControllerConfiguration(RobotModel, ProjectConfig);
-if strcmp(action, 'apply')
+if strcmp(action, 'update_motion_path')
+    controllerPath = [modelName '/Controller'];
+    metadata = get_param(controllerPath,'UserData');
+    if ~isGeneratedController(metadata)
+        error('ControllerModule:NotGenerated','Controller is not project-generated.');
+    end
+    upgradeTimedPlanner(controllerPath, ControllerInfo);
+    refreshControllerParameters(controllerPath, ControllerInfo);
+    metadata.GeneratorVersion = uint32(8);
+    metadata.ControllerInfo = ControllerInfo;
+    metadata.SystemConfigSignature = ProjectConfig.signature;
+    set_param(controllerPath,'UserData',metadata,'UserDataPersistent','on');
+elseif strcmp(action, 'apply')
     synchronizeController(modelName, ControllerInfo, ProjectConfig);
 elseif ~any(strcmp(action, {'load', 'validate'}))
     error('ControllerModule:UnknownAction', ...
@@ -286,7 +298,7 @@ if ~bdIsLoaded(modelName)
 end
 
 controllerPath = [modelName '/Controller'];
-generatorVersion = uint32(7);
+generatorVersion = uint32(8);
 savedLayout = emptyBlockLayout();
 if getSimulinkBlockHandle(controllerPath) == -1
     add_block('built-in/Subsystem', controllerPath, ...
@@ -318,8 +330,9 @@ else
         end
         if controllerStructureMatches(metadata, ControllerInfo) && ...
                 isfield(metadata, 'GeneratorVersion') && ...
-                any(metadata.GeneratorVersion == uint32([5 6 7]))
+                any(metadata.GeneratorVersion == uint32([5 6 7 8]))
             upgradeControllerSafetyEnable(controllerPath);
+            upgradeTimedPlanner(controllerPath, ControllerInfo);
             refreshControllerParameters(controllerPath, ControllerInfo);
             metadata.GeneratorVersion = generatorVersion;
             metadata.SystemConfigSignature = ProjectConfig.signature;
@@ -405,6 +418,10 @@ add_line(controllerPath, 'command_mode/1', ...
     'Trajectory Generator/5', 'autorouting', 'on');
 add_line(controllerPath, 'chain_selection/1', ...
     'Trajectory Generator/6', 'autorouting', 'on');
+connectBlockPortsIfMissing(controllerPath, [controllerPath '/apply_sequence'], ...
+    1, trajectoryPath, 7);
+connectBlockPortsIfMissing(controllerPath, [controllerPath '/controller_enable'], ...
+    1, trajectoryPath, 8);
 
 add_line(controllerPath, 'Trajectory Generator/1', ...
     'Control Law/1', 'autorouting', 'on');
@@ -466,8 +483,8 @@ function buildTrajectoryGenerator(trajectoryPath, ControllerInfo)
 axisCount = double(ControllerInfo.axisCount);
 axisCountText = num2str(axisCount);
 inputNames = {'q_goal', 'q_goal_ik', 'q_real', 'dq_real', ...
-    'command_mode', 'chain_selection'};
-inputWidths = [axisCount, axisCount, axisCount, axisCount, 1, 1];
+    'command_mode', 'chain_selection', 'apply_sequence', 'controller_enable'};
+inputWidths = [axisCount, axisCount, axisCount, axisCount, 1, 1, 1, 1];
 for inputIndex = 1:numel(inputNames)
     y = 35 + (inputIndex - 1) * 53;
     add_block('simulink/Sources/In1', ...
@@ -515,7 +532,7 @@ for outputIndex = 1:numel(outputNames)
         [outputNames{outputIndex} '/1'], 'autorouting', 'on');
 end
 
-for inputIndex = 1:numel(inputNames)
+for inputIndex = 1:6
     add_line(trajectoryPath, sprintf('%s/1', inputNames{inputIndex}), ...
         sprintf('Joint Linear Planner/%d', inputIndex), ...
         'autorouting', 'on');
@@ -526,6 +543,8 @@ add_line(trajectoryPath, 'Ts/1', ...
     'Joint Linear Planner/8', 'autorouting', 'on');
 add_line(trajectoryPath, 'Chain Axis Map/1', ...
     'Joint Linear Planner/9', 'autorouting', 'on');
+add_line(trajectoryPath,'apply_sequence/1','Joint Linear Planner/10');
+add_line(trajectoryPath,'controller_enable/1','Joint Linear Planner/11');
 end
 
 function buildKinematics(kinematicsPath, ControllerInfo)
@@ -774,9 +793,9 @@ if ~isvarname(plannerName) || ~strcmp(extension, '.m')
     error('ControllerModule:JointTrajectoryFileName', 'Invalid joint trajectory filename.');
 end
 lines = { ...
-    'function [q_ref,dq_ref,ddq_ref] = GenerateReferences(q_goal,q_goal_ik,q_real,dq_real,command_mode,chain_selection,velocity_limit,Ts,chain_axis_map)' ...
+    'function [q_ref,dq_ref,ddq_ref] = GenerateReferences(q_goal,q_goal_ik,q_real,dq_real,command_mode,chain_selection,velocity_limit,Ts,chain_axis_map,apply_sequence,controller_enable)' ...
     '%#codegen' ...
-    ['[q_ref,dq_ref,ddq_ref] = ' plannerName '(q_goal,q_goal_ik,q_real,dq_real,velocity_limit,Ts,command_mode,chain_selection,chain_axis_map);'] ...
+    ['[q_ref,dq_ref,ddq_ref] = ' plannerName '(q_goal,q_goal_ik,q_real,dq_real,velocity_limit,Ts,command_mode,chain_selection,chain_axis_map,apply_sequence,controller_enable);'] ...
     'end'};
 script = sprintf('%s\n', lines{:});
 end
@@ -898,6 +917,27 @@ connectBlockPortsIfMissing(controlLawPath, lawPath, 3, controlModePath, 1);
 connectBlockPortsIfMissing(controllerPath, controlLawPath, 3, modePath, 1);
 end
 
+function upgradeTimedPlanner(controllerPath, ControllerInfo)
+% Explicit in-place upgrade only. Never called by model load callbacks.
+path = [controllerPath '/Trajectory Generator'];
+names = {'apply_sequence','controller_enable'};
+for k=1:2
+    inport = [path '/' names{k}];
+    if getSimulinkBlockHandle(inport) == -1
+        y = 560 + 55*(k-1);
+        add_block('simulink/Sources/In1',inport,'Port',num2str(6+k), ...
+            'PortDimensions','1','Position',[25 y 55 y+20]);
+    end
+end
+selectJointTrajectoryFunction(bdroot(controllerPath),ControllerInfo.plannerFile);
+for k=1:2
+    connectBlockPortsIfMissing(path,[path '/' names{k}],1, ...
+        [path '/Joint Linear Planner'],9+k);
+    connectBlockPortsIfMissing(controllerPath,[controllerPath '/' names{k}], ...
+        1,path,6+k);
+end
+end
+
 function refreshControllerParameters(controllerPath, ControllerInfo)
 selectJointTrajectoryFunction(bdroot(controllerPath), ControllerInfo.plannerFile);
 velocityPath = [controllerPath '/Trajectory Generator/Joint Velocity Limit'];
@@ -912,6 +952,15 @@ end
 if getSimulinkBlockHandle(chainMapPath) ~= -1
     set_param(chainMapPath, 'Value', ...
         matrixExpression(ControllerInfo.chainAxisMap));
+end
+ikPath = [controllerPath '/Kinematics/IK/IK Solver'];
+if getSimulinkBlockHandle(ikPath) ~= -1
+    root=sfroot;
+    chart=root.find('-isa','Stateflow.EMChart','Path',ikPath);
+    if numel(chart)==1
+        script=ikWrapperScript(ControllerInfo);
+        if ~strcmp(chart.Script,script), chart.Script=script; end
+    end
 end
 end
 

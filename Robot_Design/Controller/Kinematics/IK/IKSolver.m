@@ -1,4 +1,5 @@
-function qGoal = IKSolver(packedInput, pathJointCount, pathData, ...
+function [qGoal, success, positionResidual, orientationResidual] = IKSolver( ...
+        packedInput, pathJointCount, pathData, ...
         qLower, qUpper, maxIterations, damping, ...
         positionTolerance, orientationTolerance, maxJointStep)
 %IKSOLVER Code-generation compatible serial-chain inverse kinematics.
@@ -24,62 +25,174 @@ for axisIndex = 1:axisCount
     qSeed(axisIndex) = inputVector(poseWidth + axisIndex);
 end
 qGoal = qSeed;
+success = false;
+positionResidual = inf;
+orientationResidual = inf;
+
+persistent cachedQ cachedPose cachedChain cacheState cachedSeed
+persistent cachedPositionResidual cachedOrientationResidual cachedPath cachedLower cachedUpper
+% R2018a Coder requires each persistent to be assigned before any use other
+% than its own isempty check (including uses in short-circuit conditions).
+if isempty(cachedQ), cachedQ=zeros(axisCount,1); end
+if isempty(cachedPose), cachedPose=zeros(7,1); end
+if isempty(cachedChain), cachedChain=0; end
+if isempty(cacheState), cacheState=uint8(0); end
+if isempty(cachedSeed), cachedSeed=zeros(axisCount,1); end
+if isempty(cachedPositionResidual), cachedPositionResidual=inf; end
+if isempty(cachedOrientationResidual), cachedOrientationResidual=inf; end
+if isempty(cachedPath), cachedPath=pathData; end
+if isempty(cachedLower), cachedLower=qLower; end
+if isempty(cachedUpper), cachedUpper=qUpper; end
+if numel(cachedQ) ~= axisCount || ...
+        ~isequal(cachedPath, pathData) || ...
+        ~isequal(cachedLower, qLower) || ~isequal(cachedUpper, qUpper)
+    cachedQ = zeros(axisCount, 1);
+    cachedPose = zeros(7, 1);
+    cachedChain = 0;
+    cacheState = uint8(0);
+    cachedSeed = zeros(axisCount, 1);
+    cachedPositionResidual = inf;
+    cachedOrientationResidual = inf;
+    cachedPath = pathData;
+    cachedLower = qLower;
+    cachedUpper = qUpper;
+end
 
 commandMode = floor(inputVector(poseWidth + axisCount + 1) + 0.5);
 chainSelection = floor(inputVector(poseWidth + axisCount + 2) + 0.5);
 if (commandMode ~= 2 && commandMode ~= 3) || ...
         chainSelection < 1 || chainSelection > chainCount
+    cachedChain = 0;
+    cacheState = uint8(0);
     return;
 end
-
 selectedPose = zeros(7, 1);
 poseOffset = (chainSelection - 1) * 7;
 for poseIndex = 1:7
     selectedPose(poseIndex) = inputVector(poseOffset + poseIndex);
 end
 
-persistent cachedQ cachedPose cachedChain cacheState
-if isempty(cacheState)
-    cachedQ = zeros(axisCount, 1);
-    cachedPose = zeros(7, 1);
-    cachedChain = 0;
-    cacheState = uint8(0);
+quaternion = selectedPose(4:7);
+quaternionNorm = sqrt(sum(quaternion .* quaternion));
+if ~isfinite(quaternionNorm) || quaternionNorm < 1e-12 || ...
+        ~allFinite(selectedPose) || ~allFinite(qSeed)
+    return;
 end
-
+quaternion = quaternion / quaternionNorm;
+if quaternion(1) < 0
+    quaternion = -quaternion;
+end
+selectedPose(4:7) = quaternion;
 targetChanged = cachedChain ~= chainSelection;
 for poseIndex = 1:7
     if abs(selectedPose(poseIndex) - cachedPose(poseIndex)) > 1e-12
         targetChanged = true;
     end
 end
+% A failed local solve must be retried after the measured seed changes.
+% Repeating the same failure every control tick would waste real-time CPU.
+if cacheState == uint8(2)
+    columnOffset = (chainSelection - 1) * 11;
+    for pathIndex = 1:pathJointCount(chainSelection)
+        axisIndex = floor(pathData(pathIndex, columnOffset + 2) + 0.5);
+        if axisIndex > 0 && abs(qSeed(axisIndex) - cachedSeed(axisIndex)) > 1e-4
+            targetChanged = true;
+        end
+    end
+end
 if ~targetChanged
     if cacheState == uint8(1)
         qGoal = applySelectedChain(qGoal, cachedQ, chainSelection, ...
             pathJointCount, pathData);
+        success = true;
     end
+    positionResidual = cachedPositionResidual;
+    orientationResidual = cachedOrientationResidual;
     return;
 end
 
 cachedPose = selectedPose;
 cachedChain = chainSelection;
 cacheState = uint8(2); % Invalid until convergence.
-
-quaternion = selectedPose(4:7);
-quaternionNorm = sqrt(sum(quaternion .* quaternion));
-if quaternionNorm < 1e-12 || ~allFinite(quaternion)
-    return;
-end
-quaternion = quaternion / quaternionNorm;
+cachedSeed = qSeed;
 desiredRotation = quaternionToRotation(quaternion);
 desiredPosition = selectedPose(1:3);
-if ~allFinite(desiredPosition)
-    return;
+qWork = updateSelectedChain(qSeed, zeros(axisCount, 1), ...
+    chainSelection, pathJointCount, pathData, qLower, qUpper);
+[bestQ, converged, positionErrorNorm, orientationErrorNorm] = solveFromSeed( ...
+    qWork, desiredPosition, desiredRotation, chainSelection, ...
+    pathJointCount, pathData, qLower, qUpper, maxIterations, damping, ...
+    positionTolerance, orientationTolerance, maxJointStep);
+if ~converged
+    % A straight-arm seed may lead to the wrong joint-limit branch. Try a
+    % deterministic bounded secondary seed; never replace measured qSeed
+    % itself, which remains the hold output if no valid solution is found.
+    columnOffset = (chainSelection - 1) * 11;
+    for pathIndex = 1:pathJointCount(chainSelection)
+        axisIndex = floor(pathData(pathIndex, columnOffset + 2) + 0.5);
+        if axisIndex > 0 && isfinite(qLower(axisIndex)) && isfinite(qUpper(axisIndex))
+            midpoint = 0.5*(qLower(axisIndex)+qUpper(axisIndex));
+            qWork(axisIndex) = 0.5*qWork(axisIndex) + 0.5*midpoint;
+        end
+    end
+    differentSeed = false;
+    for axisIndex = 1:axisCount
+        if abs(qWork(axisIndex)-qSeed(axisIndex)) > 1e-12
+            differentSeed = true;
+        end
+    end
+    if ~differentSeed
+        % Symmetric limits can put the midpoint at the same straight-arm
+        % singularity. Avoid an identical second attempt, deterministically.
+        direction = 1;
+        for pathIndex = 1:pathJointCount(chainSelection)
+            axisIndex = floor(pathData(pathIndex,columnOffset+2)+0.5);
+            if axisIndex <= 0, continue; end
+            perturbation = 0.5*maxJointStep;
+            if floor(pathData(pathIndex,columnOffset+1)+0.5) == 2 && ...
+                    isfinite(qLower(axisIndex)) && isfinite(qUpper(axisIndex))
+                perturbation = 0.03*(qUpper(axisIndex)-qLower(axisIndex));
+            end
+            qWork(axisIndex) = min(qUpper(axisIndex),max(qLower(axisIndex), ...
+                qWork(axisIndex)+direction*perturbation));
+            direction = -direction;
+        end
+    end
+    [alternateQ, alternateOK, alternatePosition, alternateOrientation] = solveFromSeed( ...
+        qWork, desiredPosition, desiredRotation, chainSelection, ...
+        pathJointCount, pathData, qLower, qUpper, maxIterations, damping, ...
+        positionTolerance, orientationTolerance, maxJointStep);
+    if alternateOK || alternatePosition^2+alternateOrientation^2 < ...
+            positionErrorNorm^2+orientationErrorNorm^2
+        bestQ = alternateQ;
+        converged = alternateOK;
+        positionErrorNorm = alternatePosition;
+        orientationErrorNorm = alternateOrientation;
+    end
+end
+positionResidual = positionErrorNorm;
+orientationResidual = orientationErrorNorm;
+cachedPositionResidual = positionResidual;
+cachedOrientationResidual = orientationResidual;
+if converged
+    cachedQ = bestQ;
+    cacheState = uint8(1);
+    success = true;
+    qGoal = applySelectedChain(qGoal, cachedQ, chainSelection, ...
+        pathJointCount, pathData);
+end
 end
 
-qWork = qSeed;
+function [bestQ, converged, positionErrorNorm, orientationErrorNorm] = solveFromSeed( ...
+        qWork, desiredPosition, desiredRotation, chainSelection, ...
+        pathJointCount, pathData, qLower, qUpper, maxIterations, damping, ...
+        positionTolerance, orientationTolerance, maxJointStep)
 bestQ = qWork;
 bestMetric = realmax;
 converged = false;
+lambda = max(1e-6, double(damping));
+positionErrorNorm = inf;
+orientationErrorNorm = inf;
 
 for iteration = 1:maxIterations
     [currentPosition, currentRotation, jacobian] = ...
@@ -88,7 +201,7 @@ for iteration = 1:maxIterations
     orientationError = rotationError(currentRotation, desiredRotation);
     positionErrorNorm = sqrt(sum(positionError .* positionError));
     orientationErrorNorm = sqrt(sum(orientationError .* orientationError));
-    metric = positionErrorNorm + orientationErrorNorm;
+    metric = positionErrorNorm^2 + orientationErrorNorm^2;
     if metric < bestMetric
         bestMetric = metric;
         bestQ = qWork;
@@ -102,7 +215,7 @@ for iteration = 1:maxIterations
 
     taskError = [positionError; orientationError];
     regularized = jacobian * jacobian.' + ...
-        (damping * damping) * eye(6);
+        (lambda * lambda) * eye(6);
     jointIncrement = jacobian.' * (regularized \ taskError);
     if ~allFinite(jointIncrement)
         break;
@@ -111,28 +224,49 @@ for iteration = 1:maxIterations
     if largestStep > maxJointStep
         jointIncrement = jointIncrement * (maxJointStep / largestStep);
     end
-    qWork = updateSelectedChain(qWork, jointIncrement, ...
-        chainSelection, pathJointCount, pathData, qLower, qUpper);
+    % Project to URDF limits, then backtrack rather than accepting a step
+    % which increases task error near singularities or joint limits.
+    accepted = false;
+    scale = 1;
+    for trial = 1:6
+        candidate = updateSelectedChain(qWork, jointIncrement * scale, ...
+            chainSelection, pathJointCount, pathData, qLower, qUpper);
+        [candidatePosition, candidateRotation] = forwardJacobian( ...
+            candidate, chainSelection, pathJointCount, pathData);
+        ep = desiredPosition - candidatePosition;
+        er = rotationError(candidateRotation, desiredRotation);
+        if sum(ep .* ep) + sum(er .* er) < metric
+            qWork = candidate;
+            lambda = max(1e-6, lambda * 0.7);
+            accepted = true;
+            break;
+        end
+        scale = scale * 0.5;
+    end
+    if ~accepted
+        lambda = min(10, lambda * 4);
+    end
 end
 
 if ~converged
+    [lastPosition, lastRotation] = ...
+        forwardJacobian(qWork, chainSelection, pathJointCount, pathData);
+    ep = desiredPosition - lastPosition;
+    er = rotationError(lastRotation, desiredRotation);
+    if sum(ep .* ep) + sum(er .* er) < bestMetric
+        bestQ = qWork;
+    end
     [currentPosition, currentRotation] = ...
         forwardJacobian(bestQ, chainSelection, pathJointCount, pathData);
     positionError = desiredPosition - currentPosition;
     orientationError = rotationError(currentRotation, desiredRotation);
     positionErrorNorm = sqrt(sum(positionError .* positionError));
     orientationErrorNorm = sqrt(sum(orientationError .* orientationError));
-    % An unreachable target leaves the robot at q_real.
-    converged = positionErrorNorm <= 10 * positionTolerance && ...
-        orientationErrorNorm <= 10 * orientationTolerance;
+    % Never silently relax the requested tolerances tenfold.
+    converged = positionErrorNorm <= positionTolerance && ...
+        orientationErrorNorm <= orientationTolerance;
 end
 
-if converged
-    cachedQ = bestQ;
-    cacheState = uint8(1);
-    qGoal = applySelectedChain(qGoal, cachedQ, chainSelection, ...
-        pathJointCount, pathData);
-end
 end
 
 function q = updateSelectedChain(q, increment, chainIndex, ...
@@ -239,10 +373,44 @@ transform(1:3, 4) = translation;
 end
 
 function error = rotationError(currentRotation, desiredRotation)
-error = 0.5 * ( ...
-    cross3(currentRotation(:, 1), desiredRotation(:, 1)) + ...
-    cross3(currentRotation(:, 2), desiredRotation(:, 2)) + ...
-    cross3(currentRotation(:, 3), desiredRotation(:, 3)));
+% SO(3) logarithm in the base frame. The former cross-product expression
+% equals sin(angle)*axis and incorrectly vanishes at a 180-degree error.
+rotation = desiredRotation * currentRotation.';
+traceValue = trace(rotation);
+if traceValue > 0
+    scale = 2 * sqrt(max(0, traceValue + 1));
+    quaternion = [0.25*scale; ...
+        (rotation(3,2)-rotation(2,3))/scale; ...
+        (rotation(1,3)-rotation(3,1))/scale; ...
+        (rotation(2,1)-rotation(1,2))/scale];
+elseif rotation(1,1) >= rotation(2,2) && rotation(1,1) >= rotation(3,3)
+    scale = 2 * sqrt(max(1e-24, 1+rotation(1,1)-rotation(2,2)-rotation(3,3)));
+    quaternion = [(rotation(3,2)-rotation(2,3))/scale; 0.25*scale; ...
+        (rotation(1,2)+rotation(2,1))/scale; ...
+        (rotation(1,3)+rotation(3,1))/scale];
+elseif rotation(2,2) >= rotation(3,3)
+    scale = 2 * sqrt(max(1e-24, 1+rotation(2,2)-rotation(1,1)-rotation(3,3)));
+    quaternion = [(rotation(1,3)-rotation(3,1))/scale; ...
+        (rotation(1,2)+rotation(2,1))/scale; 0.25*scale; ...
+        (rotation(2,3)+rotation(3,2))/scale];
+else
+    scale = 2 * sqrt(max(1e-24, 1+rotation(3,3)-rotation(1,1)-rotation(2,2)));
+    quaternion = [(rotation(2,1)-rotation(1,2))/scale; ...
+        (rotation(1,3)+rotation(3,1))/scale; ...
+        (rotation(2,3)+rotation(3,2))/scale; 0.25*scale];
+end
+quaternion = quaternion / sqrt(sum(quaternion .* quaternion));
+if quaternion(1) < 0
+    quaternion = -quaternion;
+end
+vector = quaternion(2:4);
+sineHalf = sqrt(sum(vector .* vector));
+if sineHalf < 1e-12
+    error = 2 * vector;
+else
+    angle = 2 * atan2(sineHalf, max(0, quaternion(1)));
+    error = vector * (angle / sineHalf);
+end
 end
 
 function value = cross3(a, b)

@@ -160,6 +160,8 @@ ApplicationInfo.chainCount = uint32(numel(chainNames));
 ApplicationInfo.chainNames = chainNames;
 ApplicationInfo.chainJointNames = chainJointNames;
 ApplicationInfo.chainAxisIndices = chainAxisIndices;
+ApplicationInfo.chainBaseLinkNames = {chains.base_link_name};
+ApplicationInfo.chainEndEffectorLinkNames = {chains.ee_link_name};
 ApplicationInfo.defaultQGoal = defaultQGoal;
 ApplicationInfo.defaultPoseGoal = repmat( ...
     [0; 0; 0; 1; 0; 0; 0], numel(chainNames), 1);
@@ -741,7 +743,7 @@ end
 columnCount = min(2, chainCount);
 rowCount = ceil(chainCount / columnCount);
 rowJointMaximum = max(jointCounts);
-chainPanelHeight = max(245, 58 + rowJointMaximum * 29);
+chainPanelHeight = max(261, 58 + rowJointMaximum * 29);
 topPanelHeight = max(226, ...
     78 + 36 * double(ApplicationInfo.masterCount));
 figureWidth = 1000;
@@ -852,6 +854,9 @@ safetyDetailText = uicontrol('Parent', statusPanel, 'Style', 'text', ...
     'Position', [205 18 280 22]);
 
 chainEdits = cell(1, chainCount);
+jointControls = cell(1, chainCount);
+poseEdits = cell(1, chainCount);
+poseControls = cell(1, chainCount);
 chainPanelWidth = floor((figureWidth - 50) / columnCount);
 for chainIndex = 1:chainCount
     columnIndex = mod(chainIndex - 1, columnCount);
@@ -867,7 +872,7 @@ for chainIndex = 1:chainCount
     chainEdits{chainIndex} = gobjects(1, numel(jointNames));
     for jointIndex = 1:numel(jointNames)
         controlY = chainPanelHeight - 55 - (jointIndex - 1) * 29;
-        uicontrol('Parent', chainPanel, 'Style', 'text', ...
+        jointLabel = uicontrol('Parent', chainPanel, 'Style', 'text', ...
             'String', jointNames{jointIndex}, ...
             'HorizontalAlignment', 'left', ...
             'Position', [15 controlY 255 22]);
@@ -876,11 +881,40 @@ for chainIndex = 1:chainCount
             'BackgroundColor', 'white', ...
             'HorizontalAlignment', 'right', ...
             'Position', [280 controlY 115 24]);
-        uicontrol('Parent', chainPanel, 'Style', 'text', ...
+        jointUnit = uicontrol('Parent', chainPanel, 'Style', 'text', ...
             'String', 'deg', ...
             'HorizontalAlignment', 'left', ...
             'Position', [405 controlY 40 22]);
+        jointControls{chainIndex} = [jointControls{chainIndex} ...
+            jointLabel chainEdits{chainIndex}(jointIndex) jointUnit];
     end
+    poseLabels = {'x','y','z','qw','qx','qy','qz'};
+    poseEdits{chainIndex} = gobjects(1, 7);
+    for component = 1:7
+        controlY = chainPanelHeight - 55 - (component-1)*29;
+        poseLabel = uicontrol('Parent',chainPanel,'Style','text', ...
+            'String',poseLabels{component},'HorizontalAlignment','left', ...
+            'Visible','off','Position',[15 controlY 255 22]);
+        poseEdits{chainIndex}(component) = uicontrol( ...
+            'Parent',chainPanel,'Style','edit','BackgroundColor','white', ...
+            'HorizontalAlignment','right','Visible','off', ...
+            'Tag',sprintf('PoseGoal_%d_%s',chainIndex,poseLabels{component}), ...
+            'Position',[280 controlY 115 24]);
+        unit = 'unitless';
+        if component <= 3, unit = 'm'; end
+        poseUnit = uicontrol('Parent',chainPanel,'Style','text', ...
+            'String',unit,'HorizontalAlignment','left','Visible','off', ...
+            'Position',[405 controlY 60 22]);
+        poseControls{chainIndex} = [poseControls{chainIndex} ...
+            poseLabel poseEdits{chainIndex}(component) poseUnit];
+    end
+    baseLabel = uicontrol('Parent',chainPanel,'Style','text', ...
+        'String',sprintf('Base: %s   EE: %s', ...
+        ApplicationInfo.chainBaseLinkNames{chainIndex}, ...
+        ApplicationInfo.chainEndEffectorLinkNames{chainIndex}), ...
+        'HorizontalAlignment','left','Visible','off', ...
+        'Position',[15 chainPanelHeight-30 chainPanelWidth-30 18]);
+    poseControls{chainIndex} = [poseControls{chainIndex} baseLabel];
 end
 
 applyButton = uicontrol('Parent', figureHandle, ...
@@ -951,6 +985,9 @@ panelData.masterOpText = masterOpText;
 panelData.safetyStatusText = safetyStatusText;
 panelData.safetyDetailText = safetyDetailText;
 panelData.chainEdits = chainEdits;
+panelData.jointControls = jointControls;
+panelData.poseEdits = poseEdits;
+panelData.poseControls = poseControls;
 panelData.applyButton = applyButton;
 panelData.restButton = restButton;
 panelData.startSimulationButton = startSimulationButton;
@@ -990,6 +1027,8 @@ end
 qGoal = readVectorBlock( ...
     [data.applicationPath '/Joint Goal'], ...
     data.info.defaultQGoal, double(data.info.axisCount));
+poseGoal = readVectorBlock([data.applicationPath '/Pose Goal'], ...
+    data.info.defaultPoseGoal, 7*double(data.info.chainCount));
 runMode = readScalarBlock([data.applicationPath '/Run Mode'], 0);
 operationMode = readScalarBlock( ...
     [data.applicationPath '/Operation Mode'], ...
@@ -1016,6 +1055,11 @@ for chainIndex = 1:double(data.info.chainCount)
     for jointIndex = 1:numel(axisIndices)
         set(data.chainEdits{chainIndex}(jointIndex), ...
             'String', sprintf('%.6g', targetDegrees(jointIndex)));
+    end
+    pose = poseGoal((chainIndex-1)*7+(1:7));
+    for component = 1:7
+        set(data.poseEdits{chainIndex}(component), ...
+            'String',sprintf('%.12g',pose(component)));
     end
 end
 setTargetControlsEnabled(figureHandle);
@@ -1079,14 +1123,14 @@ data = guidata(figureHandle);
 commandMode = get(source, 'Value');
 modeNames = {'Joint Goal', 'Pose Goal + IK', 'Cartesian Trajectory'};
 try
-    set_param([data.applicationPath '/Command Mode'], ...
-        'Value', sprintf('uint8(%d)', commandMode));
+    % Selecting an editor never switches the active Controller path. Commit
+    % command_mode together with its target only when Apply is clicked.
     if commandMode == 1
         message = ['Joint Goal selected. The selected chain q_goal ' ...
             'is sent through the joint trajectory generator.'];
     elseif commandMode == 2
-        message = ['Pose Goal + IK selected. IK is available; pose editing ' ...
-            'will be added when this mode is commissioned.'];
+        message = ['Edit [x y z qw qx qy qz] in the configured base frame; ' ...
+            'click Apply Selected pose_goal to execute.'];
     else
         message = ['Cartesian Trajectory selected. The continuous ' ...
             'Cartesian sampler is reserved for the next phase.'];
@@ -1104,30 +1148,42 @@ data = guidata(figureHandle);
 chainSelection = get(source, 'Value');
 set(data.messageText, 'String', sprintf( ...
     ['Prepared chain: %s. Selection alone does not command motion; ' ...
-     'click Apply Selected q_goal to execute it.'], ...
+     'click Apply to execute the selected target.'], ...
     data.info.chainNames{chainSelection}));
 setTargetControlsEnabled(figureHandle);
 end
 
 function setTargetControlsEnabled(figureHandle)
 data = guidata(figureHandle);
+mode = get(data.commandModePopup,'Value');
 jointModeEnabled = get(data.operationModePopup, 'Value') == 1 && ...
-    get(data.commandModePopup, 'Value') == 1 && ...
+    mode == 1 && ...
     ~data.lastSafetyFault;
+poseModeEnabled = get(data.operationModePopup,'Value') == 1 && ...
+    mode == 2 && ~data.lastSafetyFault;
+visibility = {'off','on'};
 for chainIndex = 1:numel(data.chainEdits)
+    set(data.jointControls{chainIndex},'Visible',visibility{1+(mode==1)});
+    set(data.poseControls{chainIndex},'Visible',visibility{1+(mode==2)});
+    set(data.poseEdits{chainIndex},'Enable',visibility{1+poseModeEnabled});
     if jointModeEnabled
         set(data.chainEdits{chainIndex}, 'Enable', 'on');
     else
         set(data.chainEdits{chainIndex}, 'Enable', 'off');
     end
 end
-if jointModeEnabled
+if jointModeEnabled || poseModeEnabled
     buttonEnabled = 'on';
 else
     buttonEnabled = 'off';
 end
 set(data.applyButton, 'Enable', buttonEnabled);
-set(data.restButton, 'Enable', buttonEnabled);
+set(data.restButton,'Enable',visibility{1+jointModeEnabled});
+if mode == 2
+    set(data.applyButton,'String','Apply Selected pose_goal');
+else
+    set(data.applyButton,'String','Apply Selected q_goal');
+end
 if data.lastSafetyFault
     set(data.clearSafetyButton, 'Enable', 'on');
 else
@@ -1142,10 +1198,10 @@ if data.lastSafetyFault
     errordlg('Clear the Safety fault before applying a target.', 'Safety Fault');
     return;
 end
-if get(data.operationModePopup, 'Value') ~= 1 || ...
-        get(data.commandModePopup, 'Value') ~= 1
-    errordlg(['Joint angle targets can only be edited in CSP and ' ...
-        'Joint Goal mode.'], 'Joint Goal Mode Required');
+mode = get(data.commandModePopup,'Value');
+if get(data.operationModePopup,'Value') ~= 1 || ~any(mode == [1 2])
+    errordlg('Select CSP with Joint Goal or Pose Goal + IK.', ...
+        'CSP Goal Mode Required');
     return;
 end
 
@@ -1154,7 +1210,8 @@ qGoal = readVectorBlock( ...
     data.info.defaultQGoal, double(data.info.axisCount));
 chainIndex = get(data.chainSelectionPopup, 'Value');
 axisIndices = double(data.info.chainAxisIndices{chainIndex});
-for jointIndex = 1:numel(axisIndices)
+if mode == 1
+    for jointIndex = 1:numel(axisIndices)
         textValue = get(data.chainEdits{chainIndex}(jointIndex), 'String');
         degreeValue = str2double(textValue);
         if ~isscalar(degreeValue) || ~isfinite(degreeValue)
@@ -1164,21 +1221,77 @@ for jointIndex = 1:numel(axisIndices)
             return;
         end
         qGoal(axisIndices(jointIndex)) = degreeValue * pi / 180;
+    end
 end
 
 try
-    set_param([data.applicationPath '/Joint Goal'], ...
-        'Value', columnVectorExpression(qGoal));
+    if mode == 1
+        set_param([data.applicationPath '/Joint Goal'], ...
+            'Value', columnVectorExpression(qGoal));
+        targetName = 'q_goal';
+    else
+        pose = zeros(7,1);
+        for component = 1:7
+            pose(component) = str2double(get( ...
+                data.poseEdits{chainIndex}(component),'String'));
+        end
+        if any(~isfinite(pose)) || norm(pose(4:7)) < 1e-12
+            error('ApplicationModule:InvalidPose', ...
+                'Pose must contain seven finite values and a nonzero quaternion.');
+        end
+        pose(4:7) = pose(4:7) / norm(pose(4:7));
+        poseGoal = readVectorBlock([data.applicationPath '/Pose Goal'], ...
+            data.info.defaultPoseGoal, 7*double(data.info.chainCount));
+        poseGoal((chainIndex-1)*7+(1:7)) = pose;
+        % Optional desktop preflight uses CURRENT selected feedback, never
+        % rest_j_pos or the previous q_goal. The deployed solver also uses
+        % q_real. No desktop Robotics object enters the generated IK code.
+        if get(data.runModePopup,'Value') == 1 && ...
+                any(strcmp(get_param(data.modelName,'SimulationStatus'),{'running','paused'}))
+            % Virtual Controller Inports have no RTO in R2018a. Read the
+            % Simulation provider's existing state output, which is exactly
+            % the selected q_real; no new signal/display block is required.
+            runtime = get_param([data.modelName '/Simulation/Kinematic Feedback'], ...
+                'RuntimeObject');
+            if isempty(runtime) || isnumeric(runtime)
+                error('ApplicationModule:FeedbackUnavailable', ...
+                    'Current q_real is unavailable; wait for initialization.');
+            end
+            seed = double(runtime.OutputPort(1).Data(:));
+            info = ControllerModule(data.modelName,'validate', ...
+                evalin('base','RobotModel'),evalin('base','ProjectConfig'));
+            IKSolver([poseGoal;seed;1;chainIndex], ...
+                info.ikPathJointCount,info.ikPathData,info.ikJointLower, ...
+                info.ikJointUpper,info.ikMaxIterations,info.ikDamping, ...
+                info.ikPositionTolerance,info.ikOrientationTolerance, ...
+                info.ikMaxJointStep);
+            [~,ok,pe,re] = IKSolver([poseGoal;seed;2;chainIndex], ...
+                info.ikPathJointCount,info.ikPathData,info.ikJointLower, ...
+                info.ikJointUpper,info.ikMaxIterations,info.ikDamping, ...
+                info.ikPositionTolerance,info.ikOrientationTolerance, ...
+                info.ikMaxJointStep);
+            if ~ok
+                error('ApplicationModule:IKNotConverged', ...
+                    ['IK found no solution within URDF limits and tolerances. ' ...
+                     'Residual: %.6g m, %.6g rad. Target was not applied.'],pe,re);
+            end
+        end
+        set_param([data.applicationPath '/Pose Goal'], ...
+            'Value',columnVectorExpression(poseGoal));
+        targetName = 'pose_goal';
+    end
     set_param([data.applicationPath '/Chain Selection'], ...
         'Value', sprintf('uint32(%d)', chainIndex));
+    set_param([data.applicationPath '/Command Mode'], ...
+        'Value',sprintf('uint8(%d)',mode));
     applySequence = readScalarBlock( ...
         [data.applicationPath '/Apply Sequence'], 0);
     applySequence = nextSequenceValue(applySequence);
     set_param([data.applicationPath '/Apply Sequence'], ...
         'Value', sprintf('uint32(%.0f)', applySequence));
     set(data.messageText, 'String', ...
-        sprintf('%s q_goal applied at %s. q_goal is in radians.', ...
-        data.info.chainNames{chainIndex}, datestr(now, 'HH:MM:SS')));
+        sprintf('%s %s applied at %s.', ...
+        data.info.chainNames{chainIndex},targetName,datestr(now,'HH:MM:SS')));
     success = true;
 catch updateError
     errordlg(updateError.message, 'Target Update Failed');

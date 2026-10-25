@@ -4,7 +4,7 @@
     "description_folder": "RobotDescription/Tianji_Marvin_M6CCS"
   },
   "RealTimeTargetConfig": {
-    "target_ip": "",
+    "target_ip": "192.168.157.10",
     "connection_type": "ethernet"
   },
   "Ts": 0.001,
@@ -77,7 +77,7 @@
         "pci_bus": 5,
         "pci_slot": 0,
         "pci_function": 0,
-        "sample_time": 0.004,
+        "sample_time": 0.001,
         "dc_enabled": true,
         "dc_mode": 1
       },
@@ -88,7 +88,7 @@
         "pci_bus": 6,
         "pci_slot": 0,
         "pci_function": 0,
-        "sample_time": 0.004,
+        "sample_time": 0.001,
         "dc_enabled": true,
         "dc_mode": 1
       }

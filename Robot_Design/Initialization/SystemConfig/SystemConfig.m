@@ -420,9 +420,10 @@ if ~strcmpi(canonicalPath(which(functionName)), canonicalPath(filePath))
     error('SystemConfig:TrajectoryPathShadowed', ...
         'Another file shadows the selected joint planner: %s', functionName);
 end
-if nargin(functionName) ~= 9 || nargout(functionName) ~= 3
+if nargin(functionName) ~= 11 || nargout(functionName) ~= 3
     error('SystemConfig:JointTrajectoryInterface', ...
-        '%s must follow the nine-input, three-output joint planner interface.', fileName);
+        ['%s must follow the eleven-input, three-output joint planner ' ...
+         'interface (including apply_sequence and controller_enable).'], fileName);
 end
 end
 
