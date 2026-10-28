@@ -1,0 +1,156 @@
+/*
+ * File: _coder_ControlLawStep_info.c
+ *
+ * MATLAB Coder version            : 4.0
+ * C/C++ source code generated on  : 28-Oct-2026 12:48:33
+ */
+
+/* Include Files */
+#include "_coder_ControlLawStep_info.h"
+
+/* Function Definitions */
+
+/*
+ * Arguments    : void
+ * Return Type  : const mxArray *
+ */
+const mxArray *emlrtMexFcnResolvedFunctionsInfo(void)
+{
+  const mxArray *nameCaptureInfo;
+  const char * data[45] = {
+    "789ced5dcd8f2b5756774292498486788842320266de7b414f81a0e76eb7dd6ebf4988dd6ebbdbeef657dbfd990f777dd92e777db9aafc8910bd9c0d28b09a05"
+    "42de200112a3079b89c42c8c86057fc080102c2642cc82118b91102321cd02dbe5f273d5f8c6eeaeeb7257f91ce9bddbd5c7757fb74e9ffadde353a7eef5bc90",
+    "4cbfe0f1787e65f06fd87efb27c3ff3d9eaf7a34f18edb173d4631eb5f18b705d3b12e2f7b5e329ca7ebff6cdc52a2a0326d553be05881c934789291070702c1"
+    "33936e6891670542508b1d89f1c88c22724d861e69ca2cc714599e3912a70e0ed8c1019f98524d0e86aae1cfb12a435d171abc47ae2acf87cb4d1f78a6ecd39f",
+    "bafe9fffe1f3eb7f69867da6f5faf59610f6f19af41fc53f893df59d288cacf8d284c4310f8e18a2ecdb63946b55947cc72229aaa534a17204393e18a8d88ae0"
+    "8b0d0c298b1cc7c8fa8f47446beac782ca484ff8c9f5b4a7c63b3d8e57665ccfb45e1fff2f21aee7b571fbf6f42f6fe211ed87dcb8cd47f4715c217066d9f536",
+    "e3f08e3584d019b5b8f0be82c4d3349c586129829be07dc722de3612cfa8ff2879743e729d74b47814dd2df9373677a23e551439526cfb189ef3712ce9e335c7"
+    "1125c53730ccc01de6da65517f30b7babce67975fc53ffd9d9d7ff396a1f9e26eb8287ba9f17f5b35f43e0794d7a9e17857248e6e3b17a9d2fb22981dfac140e",
+    "9e8f23370767de383c8863bbfa87fb75dabf1e4d78fa06d1dfa276f92602cf6bd25322cdc84fd84150200b04f78455761b2ca726854158c0c82cb5321e7f6611"
+    "2f89c433eae7fbc5f0df7b2333f9ded3ede433db69e82a23b1cf5f6ebef7bfff06fcee747ecf36ebb168f9a0b953cc073a549c17fc894b0ef8dda5fcfe6e0497",
+    "7fbd85c0f39af4267e27382e2b4707313a2e5e7fc974fc7c1c9a86aa12c32f9713bcbfb4881745e219f577e475dd3e2be0734fcb5ff917e0f325e1d9c5e73b69"
+    "92afd40eb6c9663d2814cffcf56c97e562eee173ab7159ce74ec317d4ed75bbe7f1fb24a41622896e0e2bca4766cf5bb2f686cf996574dc79ec9e7340dab2812",
+    "212bccaae2f49e45bc0f917846fdade6f7a149ca0dc1a71b672a0f7785180fbebf7fe4d50f3e051e773a8fb7ce924a82bb3e4df8cb72816bd6b229a19b071e5f"
+    "2f1e8f30d8787c1eafb20a536f4cf1aa55bc574cc7cff1340d2d36488ef160e3f1f7917846fdad789ce1063ff8c6a6d142721bf32b9f437ec5f93c5e38a937d4",
+    "4cf2f4f4e4b890df96ebd1832043ecba87c77b88f3d7f7be1dca83096f4b88fe16b50feaefe135b5030b94c6175ca244195b3c7e5b1eb73aaf67907846fdd01f"
+    "72b7740849669b84caf8ccb6b2370f1709fd8083f8dce9bc1ea6a3c45e880db7f2c553aab67970d922f7eb71f7f03adcc7b3c7bfac7cfadba6638fe973bade94",
+    "4f1708b9c20a54f5da2adf9b05350e5d70f9497a0e9eaefff2f95fa9123243fbb46f71e3ef72e6af7413538d02021be3f8379e1eff10f87e497876f17da7dd4a"
+    "868944b912dca0b271b1504b34422de0fb7b731fdb5adfe87914d1dac7e3f677b1e5695e468cc33bd69439511c3ed0746a9ee62912cfa8bfe5f7bd61b67d641a",
+    "fdc1a98d7cf40f278f214fe3747edfa987b2c53ab717bcdead16f3fb05b5beb74725dcc3ef3dc4f96b7cdf7aa6f3343788fe9c5aef6877de06ea1d71e369b22e"
+    "7850ef88a7ff1ee2fcf5e6f9dfc2c6f3bf8ec0f39af4269e57288223e4277af46e3d7e37cba2f91aabf58f893978bafe8e3cff9e66a8e7be6223bfff35bcafe4",
+    "7c7e27abdbb9738153e982c8c71bc2c11619df4ded03bfaf0bbf7f86e86f51fbfc3602cf6bd29bebda2589eb1446dc95680894ca8a4252c87104a5bfd28ceb79"
+    "f0eb73c6a7ebcbe35194aa84400f027d1dff738bf8a8f7bebd26fd5debae90761c3b968defaf92bf5c83e7b44e9f0f44e2a84612c47e8cdedaa929e77e267d29",
+    "75f6dc331fc0fd3cbbd5c5e87ff8f2f476d7c5db9da787ba78ab789aac0b1ed4c5e3e91ff87c76ab8bd1ff9eb82eaf7357be87bc8e5120af630f1ee475f0f40f"
+    "efa51bc5e06f378909cf7f1bd1dfa2767a0781e735e94d3c4f8982a26644a1c00a158e5145618f5d6cbebbafebd3a4917846fd1dfd6596bd6caebbf4283f3a81",
+    "78dfe9bc9f2a1f35fcbb41a293e1bbcab5ac564ec3d50d17c5fb701fcf1ebfd1ef761c9bb781f50cbe7cbcf3fffe90b759261ee46df0f40ff1bb518ceb181480"
+    "bf17c403feb68aa7c9bae0017fe3e91ff8db28c6fccbe5aaf32f445364e9a82c139d0447a82a230cbe8f8c3eb7deefbda2fd6586bdecfede76f3331278dfe9bc",
+    "df4d1d6cc54ea4733e4f66e9e879f920dde6b32eaa9707de378a91f74bb6bdd7ca2a02217856974fef59c45b525dadb68ed1c034f6d7d5c2fa63cbc4b3cadf6f"
+    "22f0bc267d3ddac8f281ce7960e358f637629b4cb8c9673ceee1ef1ee2fcf5bd6f8782ef7da7fbf65e2bece3a109bcd7ea0c3c78af154fff7dc4f98bdaf1beed",
+    "c7f71962bc8bfa21aa3e505faf6663fa977d3aa2fdb0afb537e3d673303ed6dba48d79fa322bb0aa63ebe33f40e219f5778a1b34d3d8bd4e19c4fb4bc4b36b1e"
+    "887387998bd4e6d651b9d2e00976a35ab938605c340ff410e7afef7d3b14f7c6fbb08e8dd10ef3c60ff1fe6af120dec7d37f0f71fe7af3fcbbd8e2f3f9f97856",
+    "287b609dc9997fff8169201fef2e3cbb783bd84e7389eb265d4b6e9fb753b4ec0f08856d5867d2c5f7ed50203e87f87c76ab0bc4e7f6e0417c8ea7ff1ee27c88"
+    "cfed8acff1d6cbb82a3e877a19d7e141bd0c9efe7b88f3d7f7be1d0ac4e7109fcf6e7581f8dc1e3c88cff1f4df479cefd47a991bc47817f5c3974cc7bae8f532",
+    "0fa67f69437d0c6abf29ef584370dca85d55dde4772ce26d23f18cfa5bc509a2a40cdf88b079fdb067b07e98f3f9fe2224d7a954866eeeb26dc21f3c222ec400"
+    "eda2f757e17e9df6af47ae8de7a1fe5d1388e79d8107f13c9efe81df97b3eff65b083caf496f5e8f60fc5e2e365e477d3ff18e355495182d300cef2dcf1ef794",
+    "7fb4fc155877c0e97cbe9326f94aed609b6cd68342f1cc5fcf7659ce45f17a1f71be53f3335788f162f5c3fe1936deff1a02cf6bd20fd8adc4ab2ccf28a52ac3"
+    "498c3cfebd55de370b6a1cbae0e2fdbd3978bafed671c02f184aa37e1be3f8c3affd3ef0bed3793f55a00387ed4c862caaa7810ad739bccc8652b05fd3a4bf63",
+    "44ff5e931ec7fdfb9012795e144a5495a1ae15e3754888712eea7f2f22ae43cfc71bf92f1bd1da9c6bf33af09cd6688779e35f603e80bcce12f120af83a7ff3e"
+    "e27ca77e0fb0755e885c46466dff13fb9ecb92da44b82adeb79a07dc41e219f577d8ff77609a27bc7d7cd4ef9f3c067e773abfd749922e0724325bcc15e4bcb8",
+    "b9bfcf1d0576ddc3ef70bf4efbd70388df3d10bfcf6a7581f8dd1e3c88dff1f40ffc3eed5f1bd8f8fdeb083caf493f7b3f563d4a873cfd9cfd58473e323dee2b"
+    "c4b830c6ed7ff2ef4f81d79dceebb5e07ebe42e74f93e14466337c4ae6839572ce45cf6781d767f3bad5fd3f1e21f0bc26bdb9dee617f71dd73e372fefb4e8b8",
+    "5e9f332e5d5f1ea397aa84400f027a5cf1fcd11c7c5d8f6fdf76db79ff3ffe1bf603713cef1f9e6e5e8b816e99a05badb3637f201d4e9c5cc4ddc3fb701fcf1e"
+    "bfd1ef82d8e603d80f4a93f41c3c5d0ffb412d8c379275c183fda0f0f40ffc3f7bfc46bf3b705d9e47c7bf6d1e1ff23c46813c8f3d7890e7c1d37f1f71be53eb",
+    "6f50f1f8a27e885a774cafbf79d7f05b32326a22e3f68ad2da9b71fb056d5b5d0e4f6877c4aae6819e45bca5acab44132a31cc180e8c63ffba4a919fbe4601ff"
+    "3b9dffe38d40462e8773021f8b17a97027b6d5aea55d549fd3439cbfbef7ed509ed7e958f5b3b711785e93de14df0b845c6105aa7abddef91ca54ac80cedd3a2",
+    "fa716c6f0ef127a6b27bbfa8379e1eff10f87d497876f17ba7dd4a868944b912dca0b271b1504b34422d17e5f37b88f3d79bdf7f67d5eb27f0ac9095d383981d"
+    "57bceeb2f51374fbaca2eef29d9fff11e4e99dceeb7285578f54eab05e65b31dbacbef6dd1a9bc8bf2f470ff1a6559fc0ef1fb6c3c88df6f8ba7c9bae041fc8e",
+    "a77fabeb259c21faf79af49679fe6163702377b2f22e3b6cf758452254aa6ab3ff3d05debf231ef0feb2f03459173ce07d3cfd03efcf6e7531f8df4d145b3dce"
+    "6f22f0bc26bd89f7c9d1d5a7f5ac0ebee7b076e775f6917846fd1dfdc668275bd7cfbbc9fe8f0a791da7f33e79b97f49069b6784c2f8f94e3c20348244d745f5",
+    "3870ff1ac5e86f4f20bebf231ec4f7cbc2d3645df020bec7d3bfd5f8fe1cd1bfd7a4c7c4f30fb55f641baad4508b1d89b1d7ff4e56fdbc562b238f571c5b671f"
+    "45e219f577f417dd3eab785efbddc79f425cef74bedf38ae6c36d55458942b55a590202abb8964d345eb1ec3fd6b1463fe263de17709d1dfa276faaae9d863fa",
+    "9cae6715415bd94b1d4c661ee7d6cd47907846fd62f55965b6cdd09238700b9fc140b6aeb7f137b0dfa0f3f97c7febba53a857582e568c5d1fd7772bc5eb9338"
+    "f0f9daf1390a6f513bbd6a3af64c3ea76958a5ccf2845a752a7f7f0b8967d4df81bf35c38c3d00f8db1d7856f9fb4d049ed7a46fd699b8d4a494f0796b4b1473",
+    "4a6173ebe2d2e31efeb69a475df2fab3cff9fb61999515b5cc9ac67f85181fdefda6aeb03d57fd0602cf6bd20fb7611958a15416654e14a592d864e43227b6b4"
+    "4d5856b7be8dd57c5d7e0e9eaebfdd7a789afb7c89c15630fff7bfffe397211f735ff97fd1f85d398cb7e37bdd6e2ed5f607d2fe8d583ebab9e1a2fcfbbf22ce",
+    "5fd48e2d44ff5e931efbfdfcf0cb3fa0efd267af7fee638bf7e7d5bb0cc3da61bbe2e701ac4033eda4a04ec66175bdd4d09c71e8fa3b7d0fb0f739fde7b06ebd"
+    "f3f9bfd091583e583f3edb64493a90bccce7d29b6ecac7c3fd3a7b7d63a7e7df6f5b2fd9b3881741e219f5907f47e28d645df020ff8ea77f88df17bbcec5fc33",
+    "892d7e9f973f1f5cf968a932a7f23dde7cfd645f83c10f3ecd34b6e7ebfb9fbff51ae46b9ccef7727d43aab14a20ca6fe742428e3cdf3a3c555cb44e19f0fd62"
+    "d7b9907fded8cbf7ac007c8fe07b56b09fefff1ef8def97c5f212e42d9adb34c3d4446d55890c80698407edf3d7cff0c713e3c9f9df2bb2faeb0f1f86df3ee56",
+    "f1ecdef7db45f93ac8af2f110ff2eb78fa770e7f771959541abc69fca83cf8a27ef72262fcfa3af2dee95f463e898cdafec7b6f179b9c171c316ea26a7e27245"
+    "22e4e1baa443e3d81e97dffc2de4dd9dcfebeab69f3fde3bdbaf5e6e89dda69ae613e94dd545bc0eeb1318c5e86f4736d6bd0fc94a99fb1eee7de5ef0f917846",
+    "fd9df85b378ead7fffc8ab1fc07ba88ee7efd659524970d7a7097f592e70cd5a362574f3b0becc9af07766c2df56f7757dd774ec317d4ed7cfdae75b5b4acdb8"
+    "cb21aefa1cabfb7c5bad833f9e83afebadec0f39cb7ef6ef3370f3777f25c37ce0f4f9209f8fa9d7b9da4688bccc1c66c822b1934d2b09f7cc07703fcf6e7531",
+    "fa5f08dbfcf00e02cf6bd2c3bedf9ac0bedf0be38d645df060df6f3cfdf711e72f6ac78f11fd7b4d7a5ceb916909fc5df3b2bb36d7d15c607b3ff69b083caf49"
+    "6f7e0f49d96db09c9a14325ab1f8caf2f956e781253fef31db6915eb947d0f9edb3a7f1ec836ebb168f9a0b953cc073a549c17fc894b0ee681497ff76d3ff0cf",
+    "10e35dd40f513ca83fc7dd30fc968c8c9ac8b8d5f703bf1a1faf625ff061f1a5c7b9cf7997bbff24bb82ef91b02ff832f1ec9a07c2879de4b92aee85376b2d7f"
+    "2798de393d2c545cf49cb787387f7defdba1c0bee0f723df03ebcfdf17beb51b0fd69fc7d37f0f71fe7af33bec0b7ecfd735857dc15d8a07fb82e3e9bf8f38df",
+    "a9f99b2bc478f1be4745da56b7c9cb34db6469c7d66d2ea5ee5e94149f6e9827d2e87c1b79fd8f3b7fee6a5e5fe97b0576ad57dcbeb8bc8c57a2ac5c0f34f978"
+    "b07811cdd7088f7b78bd87387f7defdba1fcf4435c3cfa15049e77ac195f25e4d1cd7f7ffdcf6ffbf7b59b9f7cf6b1ab797ba57876c5e35b674d319e3fdbcc71",
+    "7142a18e5539bb77c8b868dd9a1ee2fcfb7adf4a88f12ce5bd57cfa388d63e863a9af167ace6d7a18e06379e26eb8207753478faef21cebfafbc7f8518cfb2f2"
+    "eb3788fe16b5cf03049ed7a49fb18f2bd39662222f112a3b605ea7f27c0a8967d45b581fc360a715d4c97cfa8f6f407cef749eafd2927c79de8d5395d0de51a8",
+    "b3d520a2f91d88ef5dcef3ef637b8efaab083caf496fe2f9c1c56bbf776abee67d249e517f477e1fd847f30c1bf9fc37fe8f063e773a9f5742974c2e5f6dd2f5"
+    "642d5694cee219e94c70515d4c1f713e3c3f358ac10fafcab6d5b3eb2bb53995d7975a3735308efdf37dffcd8f68c8c7dc575e5ff4f969bac0d2e7f5cb76f9a8",
+    "ab54caed742d5915ea1ef7f07a0f71fefadeb743817a76ab7998f41c3c5d0ff5ec8be269b22e7850cf8ea7ff1ee2fcf5e6f747d8e2f279f531834b946491766c"
+    "ddfa6dd6b5cbddda0124996d122ae31b5bc9de75295ff94f5897d2f1fc4d059ae2c5d179b0b0bd5f4deeb4abec3123b65cb4df07dcbf4631fadb6388d3ef8807",
+    "71fab2f03459173c88d3f1f40f3c6f14a3bff9a10ed28387efa10e12379e26eb8207759078fa07be378ad1df82d8e2fa45fd6d709914a328a5f1159758416aa8"
+    "0abee7a9b7cddb585d7ffa148967d45bf38fd9561b92be8dfef25f7f21401ec7e97ccfc8b53a91080793e7ac9f0c252ec2acbc49ba68dd30b89f67b7baa0e27d",
+    "c8ebdc0e0ff23acbc2d3645df020af83a77fe0fdd9ad2e46fffbd684f757b48f08250a8a9a1185022b54384615853d56cb603835df83671e40e67b66d9cbee7d"
+    "44941f9d40fceff47920553e6af877834427c377956b59ad9c86ab1b31f7cc03701fcf1ebfd1ef76b0d5e5c03eb19ac03eb1283c4dd6050ff689c5d33fc4f3b3",
+    "5b5d8cfe97c096c7b9e3bac1da7658f1cacae2f77bbe6eb06e9f553ca7fdee63e07bc7f3fdc67165b3a9a6c2a25ca92a850451d94d249b2ecadbc3735aa318fd"
+    "edf76caba36715a6de2038c7bedf8a6fdd82293760b8c10fbeb169ec5eb7e0e673a8b3713e7f174eea0d35933c3d3d392ee4b7e57af420c8102e5a8706f8db28",
+    "467fcb618bcf177d9f9a12799215985386524539ce313c230ccb6c26d72d591cc7eb73c6a1ebcbe3fdd24b5542a03906dbf7bb9339f8bade9abfccb4a2cdf9ba"
+    "7ef74fff00e277a7f33f11ba08ef37823bcc4e8cec32a953317a962db8287e87fb7976ab8b71dfeed4cae2f955f37ecf223ec4f756f13459173c88eff1f4df43",
+    "9cbfbef7ed509eaf5f639557517f0fafa91d58a034bee01225cacc7de1f56716f13373f075fdede67fcd41f4d9df6c3b7b9fd344423fe0208e773acf87e928b1"
+    "1762c3ad7cf194aa6d1e5cb6c8fd3ad451ae671cdf2facba8e92688a2c1d9565a293e00855650456a88c3eb7def5f4c8e7b0b3ec65b7dfdcfc8c8479c0e9f340",
+    "3775b0153b91cef93c99a5a3e7e583749bcfbae8bd59980766b7ba18e7814fa19e72413ca8a7b48aa7c9bae0413d259efeff0971fea2762c23faf79af44be1f3"
+    "8794c8a5899a280f83b6e420949bff1c7329fb05f6a988f603bdea7acbe1536c85edae6e3fd87b5e6fa9db07d6c571199e5df3c175bd90894a4932cb26a5cc49",
+    "b579b2b351575d94cf77eb7c70851837567f7c509df0ff0da2bf45edf80d049ed7a41fe5ae05b55416654e14a592d864e43227b64a5495a1ae5797efb1fa3d31"
+    "3f074fd7dfeeb990362d7c89c156302ff4bfffe397e17b82d3e705e530de8eef75bbb954db1f48fb3762f9e8e6860bf2ffff0fb1d8c019",
+    "" };
+
+  nameCaptureInfo = NULL;
+  emlrtNameCaptureMxArrayR2016a(data, 125600U, &nameCaptureInfo);
+  return nameCaptureInfo;
+}
+
+/*
+ * Arguments    : void
+ * Return Type  : mxArray *
+ */
+mxArray *emlrtMexFcnProperties(void)
+{
+  mxArray *xResult;
+  mxArray *xEntryPoints;
+  const char * fldNames[6] = { "Name", "NumberOfInputs", "NumberOfOutputs",
+    "ConstantInputs", "FullPath", "TimeStamp" };
+
+  mxArray *xInputs;
+  const char * b_fldNames[4] = { "Version", "ResolvedFunctions", "EntryPoints",
+    "CoverageInfo" };
+
+  xEntryPoints = emlrtCreateStructMatrix(1, 1, 6, fldNames);
+  xInputs = emlrtCreateLogicalMatrix(1, 18);
+  emlrtSetField(xEntryPoints, 0, "Name", emlrtMxCreateString("ControlLawStep"));
+  emlrtSetField(xEntryPoints, 0, "NumberOfInputs", emlrtMxCreateDoubleScalar
+                (18.0));
+  emlrtSetField(xEntryPoints, 0, "NumberOfOutputs", emlrtMxCreateDoubleScalar
+                (4.0));
+  emlrtSetField(xEntryPoints, 0, "ConstantInputs", xInputs);
+  emlrtSetField(xEntryPoints, 0, "FullPath", emlrtMxCreateString(
+    "C:\\Users\\Maple Leaf\\Desktop\\Robot_Matlab\\Robot_Design\\Controller\\ControlLaw\\ControlLawStep.m"));
+  emlrtSetField(xEntryPoints, 0, "TimeStamp", emlrtMxCreateDoubleScalar
+                (740283.52035879635));
+  xResult = emlrtCreateStructMatrix(1, 1, 4, b_fldNames);
+  emlrtSetField(xResult, 0, "Version", emlrtMxCreateString(
+    "9.4.0.813654 (R2018a)"));
+  emlrtSetField(xResult, 0, "ResolvedFunctions", (mxArray *)
+                emlrtMexFcnResolvedFunctionsInfo());
+  emlrtSetField(xResult, 0, "EntryPoints", xEntryPoints);
+  return xResult;
+}
+
+/*
+ * File trailer for _coder_ControlLawStep_info.c
+ *
+ * [EOF]
+ */

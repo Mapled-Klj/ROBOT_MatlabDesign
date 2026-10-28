@@ -4,7 +4,7 @@ function varargout = ControllerModule(modelName, action, RobotModel, ProjectConf
 % Inputs:
 %   q_goal, pose_goal, q_real, dq_real, ddq_real, tau_real,
 %   run_mode, operation_mode, command_mode, chain_selection,
-%   controller_enable, apply_sequence
+%   controller_enable, apply_sequence, cst_selection, mode_real
 % Outputs include the effective operation_mode_cmd selected by Controller.
 % Outputs:
 %   q_cmd, tau_cmd
@@ -44,7 +44,9 @@ if strcmp(action, 'select_trajectory_files')
 end
 
 ControllerInfo = validateControllerConfiguration(RobotModel, ProjectConfig);
-if strcmp(action, 'update_motion_path')
+if strcmp(action, 'update_cst_path')
+    upgradeCstPath(modelName,ControllerInfo);
+elseif strcmp(action, 'update_motion_path')
     controllerPath = [modelName '/Controller'];
     metadata = get_param(controllerPath,'UserData');
     if ~isGeneratedController(metadata)
@@ -58,6 +60,7 @@ if strcmp(action, 'update_motion_path')
     set_param(controllerPath,'UserData',metadata,'UserDataPersistent','on');
 elseif strcmp(action, 'apply')
     synchronizeController(modelName, ControllerInfo, ProjectConfig);
+    upgradeCstPath(modelName,ControllerInfo);
 elseif ~any(strcmp(action, {'load', 'validate'}))
     error('ControllerModule:UnknownAction', ...
         'Unknown action "%s". Use "validate" or "apply".', action);
@@ -851,11 +854,73 @@ end
 
 function script = controlLawWrapperScript()
 lines = { ...
-    'function [q_cmd,tau_cmd,operation_mode_cmd] = MakeCommands(q_ref,dq_ref,ddq_ref,q_real,dq_real,ddq_real,tau_real,run_mode,operation_mode,controller_enable,apply_sequence)' ...
+    'function [q_cmd,tau_cmd,operation_mode_cmd] = MakeCommands(q_ref,dq_ref,ddq_ref,q_real,dq_real,ddq_real,tau_real,run_mode,operation_mode,controller_enable,apply_sequence,cst_selection,mode_real,CstParameters,CstSettings,CstReady,InertialParameters,GravityAxisOrder,Ts)' ...
     '%#codegen' ...
-    '[q_cmd,tau_cmd,operation_mode_cmd] = ControlLawStep(q_ref,dq_ref,ddq_ref,q_real,dq_real,ddq_real,tau_real,run_mode,operation_mode,controller_enable,apply_sequence);' ...
+    '[gModel,gValid] = GravityCompensation(q_real(GravityAxisOrder),InertialParameters);' ...
+    'g = zeros(size(q_real)); g(GravityAxisOrder) = gModel;' ...
+    '[q_cmd,tau_cmd,operation_mode_cmd] = ControlLawStep(q_ref,dq_ref,ddq_ref,q_real,dq_real,ddq_real,tau_real,run_mode,operation_mode,controller_enable,apply_sequence,cst_selection,mode_real,g,gValid && CstReady,CstParameters,CstSettings,Ts);' ...
     'end'};
 script = sprintf('%s\n', lines{:});
+end
+
+function upgradeCstPath(modelName, info)
+% Explicit incremental edit; never called from load/update callbacks.
+path = [modelName '/Controller'];
+law = [path '/Control Law'];
+chartPath = [law '/Command Law'];
+root = sfroot;
+chart = root.find('-isa','Stateflow.EMChart','Path',chartPath);
+if numel(chart) ~= 1, error('ControllerModule:CstChart','Missing Command Law.'); end
+chart.Script = controlLawWrapperScript();
+parameters = {'CstParameters','CstSettings','CstReady', ...
+    'InertialParameters','GravityAxisOrder','Ts'};
+for k=1:numel(parameters)
+    data = chart.find('-isa','Stateflow.Data','Name',parameters{k});
+    if isempty(data), data = Stateflow.Data(chart); data.Name = parameters{k}; end
+    data.Scope = 'Parameter';
+    data.Props.Array.Size=mat2str(size(evalin('base',parameters{k})));
+    if strcmp(parameters{k},'InertialParameters'), data.Props.Array.Size='-1'; end
+    data.Tunable=false;
+    if strcmp(parameters{k},'CstReady'), data.DataType='boolean'; else, data.DataType='double'; end
+end
+outputs={'q_cmd','tau_cmd','operation_mode_cmd'};
+for j=1:3
+    data=chart.find('-isa','Stateflow.Data','Name',outputs{j});
+    data.Props.Array.Size=sprintf('[%d 1]',info.axisCount);
+    if j==3, data.DataType='int8'; else, data.DataType='double'; end
+end
+retired=chart.find('-isa','Stateflow.Data','Name','GravityParameters');
+if ~isempty(retired), delete(retired); end
+vectors={'q_ref','dq_ref','ddq_ref','q_real','dq_real','ddq_real','tau_real'};
+for j=1:numel(vectors)
+    data=chart.find('-isa','Stateflow.Data','Name',vectors{j});
+    data.Props.Array.Size=sprintf('[%d 1]',info.axisCount); data.DataType='double';
+end
+names = {'cst_selection','mode_real'};
+for k=1:2
+    data = chart.find('-isa','Stateflow.Data','Name',names{k});
+    if isempty(data), data=Stateflow.Data(chart); data.Name=names{k}; end
+    data.Scope='Input'; data.Port=11+k;
+    data.Props.Array.Size=sprintf('[%d 1]',info.axisCount);
+    if k==1, data.DataType='boolean'; else, data.DataType='int8'; end
+    input = [path '/' names{k}];
+    if getSimulinkBlockHandle(input) == -1
+        add_block('simulink/Sources/In1',input,'Port',num2str(12+k), ...
+            'PortDimensions',num2str(info.axisCount),'Position',[25 800+45*k 55 820+45*k]);
+    end
+    inputLaw = [law '/' names{k}];
+    if getSimulinkBlockHandle(inputLaw) == -1
+        add_block('simulink/Sources/In1',inputLaw,'Port',num2str(11+k), ...
+            'PortDimensions',num2str(info.axisCount),'Position',[25 550+45*k 55 570+45*k]);
+    end
+    connectBlockPortsIfMissing(path,input,1,law,11+k);
+    connectBlockPortsIfMissing(law,inputLaw,1,chartPath,11+k);
+end
+connectBlockPortsIfMissing(modelName,[modelName '/Application'],9,path,13);
+metadata = get_param(path,'UserData');
+metadata.CstInterfaceVersion = uint32(1);
+metadata.ControllerInfo = info;
+set_param(path,'UserData',metadata,'UserDataPersistent','on');
 end
 
 function upgradeControllerSafetyEnable(controllerPath)

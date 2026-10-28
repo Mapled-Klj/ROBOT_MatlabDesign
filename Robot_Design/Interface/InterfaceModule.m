@@ -3,14 +3,14 @@ function varargout = InterfaceModule(modelName, action, RobotModel, ProjectConfi
 %
 % Inputs:  q_cmd [rad], tau_cmd [N*m], operation_mode [CiA 402 code]
 % Outputs: q_real [rad], dq_real [rad/s], ddq_real [rad/s^2],
-%          tau_real [drive raw unit]
+%          tau_real [N*m with complete calibration; otherwise drive raw unit]
 %
 % RUN_MODE is the compile/update-time variant control:
 %   0 - Simulation
 %   1 - Hardware Interface
 %
-% The current Controller reserves CST generation, so Target Torque is held
-% at zero until a robot-specific N*m-to-drive-unit scale is configured.
+% Controller owns per-axis CST admission and measured-torque handover.
+% Missing torque calibration or placeholder gravity prevents CST admission.
 
 if nargin < 1 || isempty(modelName)
     error('InterfaceModule:ModelRequired', ...
@@ -35,6 +35,9 @@ if strcmp(action, 'apply')
     synchronizeInterface(modelName, InterfaceInfo, ProjectConfig);
     synchronizeInitializationVariants(modelName, InterfaceInfo);
     synchronizeRootVariants(modelName);
+    upgradeCstInterface(modelName,InterfaceInfo,ProjectConfig);
+elseif strcmp(action,'update_cst_path')
+    upgradeCstInterface(modelName,InterfaceInfo,ProjectConfig);
 elseif ~any(strcmp(action, {'load', 'validate'}))
     error('InterfaceModule:UnknownAction', ...
         'Unknown action "%s". Use "validate" or "apply".', action);
@@ -92,7 +95,10 @@ InterfaceInfo.qFeedbackUnit = 'rad';
 InterfaceInfo.dqFeedbackUnit = 'rad/s';
 InterfaceInfo.ddqFeedbackUnit = 'rad/s^2';
 InterfaceInfo.torqueFeedbackUnit = 'drive raw unit';
-InterfaceInfo.targetTorquePolicy = 'zero until torque_units_per_nm is configured';
+if ProjectConfig.HardwareConfig.torque_conversion_ready
+    InterfaceInfo.torqueFeedbackUnit = 'N*m';
+end
+InterfaceInfo.targetTorquePolicy = 'per-axis calibrated command; Controller authorizes CST';
 InterfaceInfo.variantControl = 'RUN_MODE';
 InterfaceInfo.variantValues = struct('Simulation', uint8(0), ...
     'Hardware', uint8(1));
@@ -114,6 +120,15 @@ if getSimulinkBlockHandle(interfacePath) == -1
 else
     metadata = get_param(interfacePath, 'UserData');
     if isGeneratedInterface(metadata)
+        if isfield(metadata,'AxisJointNames') && ...
+                isequal(metadata.AxisJointNames,InterfaceInfo.axisJointNames) && ...
+                isfield(metadata,'SourceURDF') && ...
+                strcmp(metadata.SourceURDF,InterfaceInfo.sourceURDF)
+            metadata.InterfaceInfo = InterfaceInfo;
+            metadata.SystemConfigSignature = ProjectConfig.signature;
+            set_param(interfacePath,'UserData',metadata,'UserDataPersistent','on');
+            return; % Existing axis topology is retained; CST is upgraded below.
+        end
         if interfaceIsCurrent(metadata, InterfaceInfo, ...
                 ProjectConfig, generatorVersion)
             fprintf('Interface already matches SystemConfig; contents unchanged.\n');
@@ -361,6 +376,93 @@ set_param(interfacePath, 'UserData', metadata, ...
     'UserDataPersistent', 'on');
 fprintf(['Interface synchronized: %d position/mode/torque command set(s), ' ...
     '%d position/velocity/torque feedback set(s).\n'], axisCount, axisCount);
+end
+
+function upgradeCstInterface(modelName,info,config)
+path = [modelName '/Interface'];
+count = double(info.axisCount);
+axesConfig = config.HardwareConfig.axes;
+set_param([path '/operation_mode'],'PortDimensions',num2str(count));
+names = {'CST Torque Demux','CST Mode Demux'};
+inputs = {'tau_cmd','operation_mode'};
+for j=1:2
+    block = [path '/' names{j}];
+    if getSimulinkBlockHandle(block) == -1
+        add_block('simulink/Signal Routing/Demux',block,'Outputs',num2str(count), ...
+            'Position',[2050+80*j 150 2055+80*j 150+35*count]);
+    end
+    src = get_param([path '/' inputs{j}],'PortHandles'); dst=get_param(block,'PortHandles');
+    connectExact(path,src.Outport(1),dst.Inport(1));
+end
+reserved = [path '/Reserved tau_cmd'];
+if getSimulinkBlockHandle(reserved) ~= -1
+    delete_line(path,'tau_cmd/1','Reserved tau_cmd/1'); delete_block(reserved);
+end
+mux = [path '/Actual Mode Mux'];
+if getSimulinkBlockHandle(mux) == -1
+    add_block('simulink/Signal Routing/Mux',mux,'Inputs',num2str(count), ...
+        'Position',[2500 150 2505 150+35*count]);
+    add_block('simulink/Sinks/Out1',[path '/mode_real'],'Port','5', ...
+        'Position',[2570 170 2600 190]);
+    add_line(path,'Actual Mode Mux/1','mode_real/1');
+end
+for k=1:count
+    axis = axesConfig(k); label = safeBlockText(axis.joint_name);
+    suffix = sprintf('%02d %s',k,label); y=180+55*(k-1);
+    gainName = ['CST Torque Gain ' suffix]; castName=['CST Torque Cast ' suffix];
+    feedbackName=['Torque Nm ' suffix]; modeName=['Mode Actual ' suffix];
+    if getSimulinkBlockHandle([path '/' gainName]) == -1
+        add_block('simulink/Math Operations/Gain',[path '/' gainName], ...
+            'Gain',sprintf('HardwareConfig.torque_units_per_nm(%d)',k), ...
+            'Position',[2250 y 2325 y+25]);
+        add_block('simulink/Signal Attributes/Data Type Conversion',[path '/' castName], ...
+            'OutDataTypeStr','int16','RndMeth','Round','SaturateOnIntegerOverflow','on', ...
+            'Position',[2345 y 2415 y+25]);
+        add_line(path,sprintf('CST Torque Demux/%d',k),[gainName '/1']);
+        add_line(path,[gainName '/1'],[castName '/1']);
+        tx = ['Target Torque ' suffix]; zero=['Target Torque Zero ' suffix];
+        if getSimulinkBlockHandle([path '/' zero]) ~= -1
+            delete_line(path,[zero '/1'],[tx '/1']); delete_block([path '/' zero]);
+        end
+        src=get_param([path '/' castName],'PortHandles'); dst=get_param([path '/' tx],'PortHandles');
+        connectExact(path,src.Outport(1),dst.Inport(1));
+        modeTx=['Mode Command ' suffix];
+        delete_line(path,'operation_mode/1',[modeTx '/1']);
+        add_line(path,sprintf('CST Mode Demux/%d',k),[modeTx '/1']);
+        add_block('simulink/Math Operations/Gain',[path '/' feedbackName], ...
+            'Gain',sprintf('HardwareConfig.nm_per_torque_unit(%d)',k), ...
+            'Position',[2250 1100+y 2350 1125+y]);
+        raw=['Torque Raw ' suffix];
+        delete_line(path,[raw '/1'],sprintf('tau_real Mux/%d',k));
+        add_line(path,[raw '/1'],[feedbackName '/1']);
+        add_line(path,[feedbackName '/1'],sprintf('tau_real Mux/%d',k));
+        add_block('xpcethercatlib/EtherCAT PDO Receive',[path '/' modeName], ...
+            'Position',[2250 2200+y 2460 2225+y]);
+        add_line(path,[modeName '/1'],sprintf('Actual Mode Mux/%d',k));
+    end
+    configurePdo([path '/' modeName],axis.mode_display_pdo,axis.device_id, ...
+        sprintf('HardwareConfig.axes(%d).sample_time',k));
+    txNames={['Target Position ' suffix],['Mode Command ' suffix],['Target Torque ' suffix]};
+    fields={'target_position_pdo','mode_command_pdo','target_torque_pdo'};
+    txNames=[txNames {['Position Actual ' suffix],['Velocity Actual ' suffix],['Torque Actual ' suffix]}];
+    fields=[fields {'position_actual_pdo','velocity_actual_pdo','torque_actual_pdo'}];
+    for j=1:numel(fields)
+        configurePdo([path '/' txNames{j}],axis.(fields{j}),axis.device_id, ...
+            sprintf('HardwareConfig.axes(%d).sample_time',k));
+    end
+end
+ensureConstant(modelName,'Simulation mode feedback', ...
+    sprintf('int8(8*ones(%d,1))',count),'int8',[2350 700 2450 730]);
+ensureVariantSource(modelName,'Variant mode_real',[2500 700 2540 740]);
+a=get_param([modelName '/Simulation mode feedback'],'PortHandles');
+b=get_param([modelName '/Variant mode_real'],'PortHandles');
+c=get_param(path,'PortHandles'); d=get_param([modelName '/Controller'],'PortHandles');
+connectExact(modelName,a.Outport(1),b.Inport(1));
+connectExact(modelName,c.Outport(5),b.Inport(2));
+connectExact(modelName,b.Outport(1),d.Inport(14));
+metadata=get_param(path,'UserData'); metadata.CstInterfaceVersion=uint32(1);
+metadata.InterfaceInfo=info;
+set_param(path,'UserData',metadata,'UserDataPersistent','on');
 end
 
 function synchronizeInitializationVariants(modelName, InterfaceInfo)

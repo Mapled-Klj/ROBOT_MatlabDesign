@@ -1,7 +1,8 @@
 function result = DataRecorderModule(action, modelName, varargin)
 %DATARECORDERMODULE Passive, hardware-only SLRT acquisition (R2018a).
 %   DataRecorderModule('apply', modelName, ProjectConfig)
-%   DataRecorderModule('start', modelName)
+%   DataRecorderModule('start', modelName, 'Dynamic'|'Static'|'Friction')
+%   categories = DataRecorderModule('categories', modelName)
 %   DataRecorderModule('stop', modelName)
 %   DataRecorderModule('save', modelName)       % retry a pending download
 %   DataRecorderModule('status', modelName)     % local session state only
@@ -25,12 +26,22 @@ switch action
         else
             config = varargin{1};
         end
-        result = recorderInfo(config);
+        if numel(varargin) >= 2
+            result = recorderInfo(config, varargin{2});
+        else
+            result = recorderInfo(config);
+        end
         if strcmp(action, 'apply')
             applyRecorder(modelName, result);
         end
     case 'start'
-        result = startRecording(modelName);
+        if isempty(varargin)
+            error('DataRecorderModule:CategoryRequired', ...
+                'Choose Dynamic, Static, or Friction before starting recording.');
+        end
+        result = startRecording(modelName, varargin{1});
+    case 'categories'
+        result = recordingCategories();
     case 'stop'
         result = stopRecording(modelName);
     case 'save'
@@ -62,7 +73,7 @@ switch action
 end
 end
 
-function info = recorderInfo(config)
+function info = recorderInfo(config, category)
 if ~isfield(config, 'DataRecorderConfig')
     error('DataRecorderModule:ConfigRequired', ...
         'Reload system_config.json with initializeProject first.');
@@ -75,7 +86,30 @@ info.fields = {'q_real', 'dq_real', 'ddq_real', 'tau_real', ...
 info.widths = repmat(info.axisCount, 1, numel(info.fields));
 info.signalCount = sum(info.widths) + 1; % final schema/padding marker
 info.outputFolder = fullfile(config.projectRoot, info.output_directory);
+if nargin >= 2
+    categories = recordingCategories();
+    if ~ischar(category) || size(category, 1) ~= 1
+        error('DataRecorderModule:InvalidCategory', ...
+            'Recording category must be Dynamic, Static, or Friction.');
+    end
+    match = find(strcmpi(strtrim(category), categories), 1);
+    if isempty(match)
+        error('DataRecorderModule:InvalidCategory', ...
+            'Recording category must be Dynamic, Static, or Friction.');
+    end
+    info.category = categories{match};
+    info.outputFolder = fullfile(info.outputFolder, info.category);
+end
 info.feedbackSampleTimes = [config.HardwareConfig.axes.sample_time];
+info.torqueFeedbackUnit = 'drive raw unit';
+if isfield(config.HardwareConfig,'torque_conversion_ready') && ...
+        config.HardwareConfig.torque_conversion_ready
+    info.torqueFeedbackUnit = 'N*m';
+end
+end
+
+function categories = recordingCategories()
+categories = {'Dynamic', 'Static', 'Friction'};
 end
 
 function applyRecorder(modelName, info)
@@ -254,14 +288,14 @@ if changed
 end
 end
 
-function state = startRecording(modelName)
+function state = startRecording(modelName, category)
 state = sessionState(modelName);
 if any(strcmp(state.phase, {'recording', 'pending'}))
     error('DataRecorderModule:SessionExists', ...
         'Stop/save the current recording before starting a new one.');
 end
 config = evalin('base', 'ProjectConfig');
-info = recorderInfo(config);
+info = recorderInfo(config, category);
 if ~evalin('base', 'exist(''RUN_MODE'', ''var'') == 1') || ...
         double(evalin('base', 'RUN_MODE')) ~= 1
     error('DataRecorderModule:HardwareOnly', ...
@@ -307,7 +341,8 @@ scope.WriteMode = 'Commit';
 scope.WriteSize = info.write_size_bytes;
 state.phase = 'recording';
 state.info = session_info;
-state.message = 'Recording hardware samples (including stationary states).';
+state.message = sprintf('Recording %s hardware samples (including stationary states).', ...
+    info.category);
 putSession(modelName, state);
 try
     start(scope); % only this scope: never start(target)
@@ -502,6 +537,9 @@ metadata.paddingRowsRemoved = paddingRows;
 metadata.units = struct('time', 's', 'q_real', 'rad', 'dq_real', 'rad/s', ...
     'ddq_real', 'rad/s^2', 'tau_real', 'drive raw unit', ...
     'q_cmd', 'rad', 'tau_cmd', 'N*m (command, not measured torque)');
+if isfield(info,'torqueFeedbackUnit')
+    metadata.units.tau_real = info.torqueFeedbackUnit;
+end
 metadata.statePolicy = 'record immediately; no motion/Safety filtering';
 metadata.targetFile = session.targetFile;
 metadata.targetIp = session.targetIp;

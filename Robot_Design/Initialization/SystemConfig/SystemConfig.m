@@ -60,6 +60,12 @@ publishConfig(ProjectConfig);
 switch lower(char(action))
     case {'load', 'validate'}
         % Validation and publication are complete.
+    case 'refresh_values'
+        if isempty(modelName) || ~bdIsLoaded(modelName)
+            error('SystemConfig:ModelRequired','Load the model before refreshing numeric parameters.');
+        end
+        refreshModelParameters(char(modelName), ...
+            [char(modelName) '/Initialization/Hardware Init'],ProjectConfig);
     case 'apply'
         if isempty(modelName)
             error('SystemConfig:ModelRequired', ...
@@ -106,6 +112,8 @@ ProjectConfig.IKConfig = validateIkConfig(raw.IKConfig, RobotModel);
 ProjectConfig.ControllerConfig = ...
     validateControllerConfig(raw.ControllerConfig, ...
         ProjectConfig.IKConfig, ProjectConfig.HardwareConfig, projectRoot);
+[ProjectConfig.ControllerConfig, ProjectConfig.DynamicsParameters] = ...
+    validateCstConfig(ProjectConfig.ControllerConfig, ProjectConfig);
 ProjectConfig.SafetyConfig = validateSafetyConfig( ...
     ProjectConfig.IKConfig, ProjectConfig.HardwareConfig);
 validateSampleTimes(ProjectConfig.Ts, ProjectConfig.HardwareConfig);
@@ -381,6 +389,91 @@ ControllerConfig.cartesian_angular_velocity_deg_s = requirePositiveScalar( ...
     'ControllerConfig.cartesian_angular_velocity_deg_s');
 ControllerConfig.cartesian_angular_velocity_rad_s = ...
     ControllerConfig.cartesian_angular_velocity_deg_s * pi / 180;
+end
+
+function [control, dynamics] = validateCstConfig(control, project)
+names = project.HardwareConfig.axis_joint_names;
+count = numel(names);
+control.cst_parameters = zeros(count,5);
+control.cst_settings = zeros(2,1);
+control.cst_ready = false;
+control.dynamics_axis_order = (1:count).';
+dynamics = struct('joint_names',{names(:)}, ...
+    'inertial_parameters',zeros(count,1),'inertial_is_placeholder',true);
+if ~isfield(control,'dynamics_file') || isempty(control.dynamics_file)
+    control.dynamics_file = '';
+    return;
+end
+relative = requireText(control.dynamics_file,'ControllerConfig.dynamics_file');
+if isAbsolutePath(relative)
+    error('SystemConfig:DynamicsRelativePath','dynamics_file must be project-relative.');
+end
+root = canonicalPath(project.projectRoot);
+file = canonicalPath(fullfile(root,normalizeSeparators(relative)));
+if ~strncmpi(file,[root filesep],numel(root)+1) || exist(file,'file') ~= 2
+    error('SystemConfig:DynamicsFile','Dynamics MAT must exist inside the project: %s',relative);
+end
+saved = load(file,'DynamicsParameters');
+requireFields(saved,{'DynamicsParameters'},'Dynamics MAT');
+dynamics = saved.DynamicsParameters;
+requireFields(dynamics,{'joint_names','inertial_parameters', ...
+    'inertial_is_placeholder','robot_description'},'DynamicsParameters');
+if ~strcmp(normalizeSeparators(char(dynamics.robot_description)), ...
+        normalizeSeparators(project.RobotModelConfig.description_folder))
+    error('SystemConfig:DynamicsRobotMismatch', ...
+        'Dynamics MAT belongs to another RobotModelConfig.description_folder.');
+end
+if ~iscellstr(dynamics.joint_names) || numel(dynamics.joint_names) ~= count || ...
+        numel(unique(dynamics.joint_names)) ~= count
+    error('SystemConfig:DynamicsJointNames','Dynamics joint names must match all hardware axes.');
+end
+order = zeros(count,1);
+for k=1:count
+    match = find(strcmp(names,dynamics.joint_names{k}),1);
+    if isempty(match)
+        error('SystemConfig:DynamicsJointMismatch','Unknown dynamics joint: %s',dynamics.joint_names{k});
+    end
+    order(k) = match;
+end
+if ~isnumeric(dynamics.inertial_parameters) || ~isreal(dynamics.inertial_parameters) || ...
+        any(~isfinite(dynamics.inertial_parameters(:))) || ...
+        ~isscalar(dynamics.inertial_is_placeholder) || ...
+        ~any(double(dynamics.inertial_is_placeholder) == [0 1])
+    error('SystemConfig:DynamicsParameters','Invalid numeric gravity data or placeholder flag.');
+end
+dynamics.inertial_parameters = double(dynamics.inertial_parameters);
+control.dynamics_axis_order = order;
+requireFields(control,{'cst'},'ControllerConfig');
+requireFields(control.cst,{'transition_time','mode_timeout','joint_parameters'}, ...
+    'ControllerConfig.cst');
+control.cst_settings = [requirePositiveScalar(control.cst.transition_time, ...
+    'ControllerConfig.cst.transition_time'); requirePositiveScalar( ...
+    control.cst.mode_timeout,'ControllerConfig.cst.mode_timeout')];
+rows = control.cst.joint_parameters;
+if ~isstruct(rows) || numel(rows) ~= count
+    error('SystemConfig:CstJointCount','CST must configure every hardware joint once.');
+end
+used = false(count,1);
+for k=1:numel(rows)
+    requireFields(rows(k),{'joint_name','Kp','Kd','torque_limit','torque_rate_limit', ...
+        'impedance_torque_limit'}, ...
+        'ControllerConfig.cst.joint_parameters');
+    match = find(strcmp(names,char(rows(k).joint_name)),1);
+    if isempty(match) || used(match)
+        error('SystemConfig:CstJointName','CST contains an unknown/duplicate joint name.');
+    end
+    used(match) = true;
+    kp = double(rows(k).Kp); kd = double(rows(k).Kd);
+    if ~isscalar(kp) || ~isscalar(kd) || ~isfinite(kp) || ~isfinite(kd) || kp<0 || kd<0
+        error('SystemConfig:CstGains','Kp and Kd must be finite nonnegative scalars.');
+    end
+    control.cst_parameters(match,:) = [kp kd ...
+        requirePositiveScalar(rows(k).torque_limit,'CST torque_limit') ...
+        requirePositiveScalar(rows(k).torque_rate_limit,'CST torque_rate_limit') ...
+        requirePositiveScalar(rows(k).impedance_torque_limit,'CST impedance_torque_limit')];
+end
+control.cst_ready = ~logical(dynamics.inertial_is_placeholder) && ...
+    all([project.HardwareConfig.axes.torque_units_per_nm] ~= 0);
 end
 
 function validateTrajectoryFile(fileName, projectRoot, kind)
@@ -665,6 +758,7 @@ actuatedNames = {RobotModel.ActuatedJointInfo.Name};
 axisJointNames = cell(1, numel(axes));
 masterIndices = zeros(1, numel(axes));
 slaveKeys = cell(1, numel(axes));
+hasTorqueScale = isfield(axes,'torque_units_per_nm');
 warnings = {};
 for axisIndex = 1:numel(axes)
     context = sprintf('HardwareConfig.axes(%d)', axisIndex);
@@ -705,6 +799,16 @@ for axisIndex = 1:numel(axes)
         axes(axisIndex).motor_direction, [context '.motor_direction']);
     axes(axisIndex).zero_offset_count = requireInt32Integer( ...
         axes(axisIndex).zero_offset_count, [context '.zero_offset_count']);
+    if hasTorqueScale
+        scale = double(axes(axisIndex).torque_units_per_nm);
+        if ~isscalar(scale) || ~isfinite(scale) || scale == 0
+            error('SystemConfig:TorqueScale','%s.torque_units_per_nm must be finite and nonzero.',context);
+        end
+        axes(axisIndex).torque_units_per_nm = scale;
+    else
+        % No torque calibration: position control remains available; CST is blocked.
+        axes(axisIndex).torque_units_per_nm = 0;
+    end
     % Derived numeric fields are republished on every JSON load, not baked
     % into Interface gains when the subsystem is generated.
     axes(axisIndex).counts_per_rad = axes(axisIndex).motor_direction * ...
@@ -748,6 +852,14 @@ if numel(unique(slaveKeys)) ~= numel(slaveKeys)
 end
 HardwareConfig.fault_reset_hold_time = resetTime;
 HardwareConfig.operation_modes = operationModes;
+HardwareConfig.torque_conversion_ready = all([axes.torque_units_per_nm] ~= 0);
+if HardwareConfig.torque_conversion_ready
+    HardwareConfig.torque_units_per_nm = [axes.torque_units_per_nm].';
+    HardwareConfig.nm_per_torque_unit = 1 ./ HardwareConfig.torque_units_per_nm;
+else
+    HardwareConfig.torque_units_per_nm = zeros(numel(axes),1);
+    HardwareConfig.nm_per_torque_unit = ones(numel(axes),1);
+end
 HardwareConfig.masters = masters;
 HardwareConfig.pdo_names = pdoNames;
 HardwareConfig.axes = axes;
@@ -1160,6 +1272,19 @@ if isstruct(metadata) && isfield(metadata, 'MasterBlockNames') && ...
         if getSimulinkBlockHandle(blockPath) ~= -1
             setParamIfDifferent(blockPath, 'config_file', ...
                 masters(masterIndex).eni_absolute);
+            setParamIfDifferent(blockPath,'sample_time', ...
+                sprintf('HardwareConfig.masters(%d).sample_time',masterIndex));
+        end
+    end
+end
+for k=1:numel(axes)
+    suffix=sprintf('%02d %s',k,safeBlockText(axes(k).joint_name));
+    names={['Status ' suffix],['Error ' suffix],['Control ' suffix]};
+    for j=1:numel(names)
+        block=[hardwarePath '/' names{j}];
+        if getSimulinkBlockHandle(block) ~= -1
+            setParamIfDifferent(block,'sample_time', ...
+                sprintf('HardwareConfig.axes(%d).sample_time',k));
         end
     end
 end
@@ -1383,6 +1508,12 @@ assignin('base', 'RealTimeTargetConfig', ...
     ProjectConfig.RealTimeTargetConfig);
 assignin('base', 'IKConfig', ProjectConfig.IKConfig);
 assignin('base', 'ControllerConfig', ProjectConfig.ControllerConfig);
+assignin('base', 'DynamicsParameters', ProjectConfig.DynamicsParameters);
+assignin('base','CstParameters',ProjectConfig.ControllerConfig.cst_parameters);
+assignin('base','CstSettings',ProjectConfig.ControllerConfig.cst_settings);
+assignin('base','CstReady',logical(ProjectConfig.ControllerConfig.cst_ready));
+assignin('base','InertialParameters',ProjectConfig.DynamicsParameters.inertial_parameters);
+assignin('base','GravityAxisOrder',ProjectConfig.ControllerConfig.dynamics_axis_order);
 assignin('base', 'SafetyConfig', ProjectConfig.SafetyConfig);
 assignin('base', 'HardwareConfig', ProjectConfig.HardwareConfig);
 assignin('base', 'DataRecorderConfig', ProjectConfig.DataRecorderConfig);

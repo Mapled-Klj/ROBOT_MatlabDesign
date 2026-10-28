@@ -11,7 +11,7 @@ function varargout = ApplicationModule(varargin)
 % The generated subsystem accepts the EtherCAT master status vector plus
 % Safety permission (controller_enable) and outputs q_goal, pose_goal, run_mode,
 % operation_mode, command_mode, chain_selection, apply_sequence, and
-% clear_sequence. The goal signals
+% clear_sequence, and a per-axis cst_selection mask. The goal signals
 % are intended for the integrated Controller; Application does not command
 % Simulation directly. The separate
 % MATLAB figure uses only R2018a-compatible figure/uicontrol objects and is
@@ -66,6 +66,9 @@ end
 ApplicationInfo = validateApplicationConfiguration(RobotModel, ProjectConfig);
 if strcmp(action, 'apply')
     synchronizeApplication(modelName, ApplicationInfo, ProjectConfig);
+    upgradeCstApplication(modelName,ApplicationInfo);
+elseif strcmp(action,'update_cst_path')
+    upgradeCstApplication(modelName,ApplicationInfo);
 elseif ~any(strcmp(action, {'load', 'validate'}))
     error('ApplicationModule:UnknownAction', ...
         'Unknown action "%s". Use "validate" or "apply".', action);
@@ -173,6 +176,23 @@ ApplicationInfo.qGoalUnit = 'rad';
 ApplicationInfo.poseGoalFormat = '[x y z qw qx qy qz]';
 ApplicationInfo.poseGoalUnit = 'm and unit quaternion';
 ApplicationInfo.systemConfigSignature = ProjectConfig.signature;
+ApplicationInfo.cstReady = logical(ProjectConfig.ControllerConfig.cst_ready);
+end
+
+function upgradeCstApplication(modelName,info)
+path = [modelName '/Application'];
+constant = [path '/CST Selection'];
+if getSimulinkBlockHandle(constant) == -1
+    add_block('simulink/Sources/Constant',constant, ...
+        'Value',sprintf('false(%d,1)',info.axisCount), ...
+        'OutDataTypeStr','boolean','Position',[35 720 150 750]);
+    add_block('simulink/Sinks/Out1',[path '/cst_selection'], ...
+        'Port','9','Position',[430 725 460 745]);
+    add_line(path,'CST Selection/1','cst_selection/1');
+end
+metadata=get_param(path,'UserData'); metadata.ApplicationInfo=info;
+metadata.CstInterfaceVersion=uint32(1);
+set_param(path,'UserData',metadata,'UserDataPersistent','on');
 end
 
 function synchronizeApplication(modelName, ApplicationInfo, ProjectConfig)
@@ -750,7 +770,7 @@ figureWidth = 1000;
 topMargin = 30;
 sectionGap = 20;
 rowGap = 10;
-bottomMargin = 110;
+bottomMargin = 140;
 figureHeight = topMargin + topPanelHeight + sectionGap + ...
     rowCount * chainPanelHeight + (rowCount - 1) * rowGap + bottomMargin;
 topPanelY = figureHeight - topMargin - topPanelHeight;
@@ -816,6 +836,13 @@ commandModePopup = uicontrol('Parent', modePanel, ...
     'Position', [15 topPanelHeight-152 175 28], ...
     'Callback', @(source, event) ...
         commandModeChanged(source, event, figureHandle));
+cstStatusText = uicontrol('Parent',modePanel,'Style','text', ...
+    'String','Gravity model pending','HorizontalAlignment','left', ...
+    'Position',[15 43 175 24],'Visible','off');
+returnCspButton = uicontrol('Parent',modePanel,'Style','pushbutton', ...
+    'String','Return CST joints to CSP','Tag','ReturnCspButton', ...
+    'Position',[15 10 175 28],'Visible','off', ...
+    'Callback',@(source,event) returnCspCallback(figureHandle));
 
 statusPanel = uipanel('Parent', figureHandle, ...
     'Title', 'EtherCAT Master Status', ...
@@ -855,6 +882,7 @@ safetyDetailText = uicontrol('Parent', statusPanel, 'Style', 'text', ...
 
 chainEdits = cell(1, chainCount);
 jointControls = cell(1, chainCount);
+cstJointControls = cell(1,chainCount);
 poseEdits = cell(1, chainCount);
 poseControls = cell(1, chainCount);
 chainPanelWidth = floor((figureWidth - 50) / columnCount);
@@ -870,8 +898,14 @@ for chainIndex = 1:chainCount
         'Position', [x y chainPanelWidth chainPanelHeight]);
     jointNames = ApplicationInfo.chainJointNames{chainIndex};
     chainEdits{chainIndex} = gobjects(1, numel(jointNames));
+    cstJointControls{chainIndex} = gobjects(1,numel(jointNames));
     for jointIndex = 1:numel(jointNames)
         controlY = chainPanelHeight - 55 - (jointIndex - 1) * 29;
+        cstJointControls{chainIndex}(jointIndex) = uicontrol( ...
+            'Parent',chainPanel,'Style','checkbox','String',jointNames{jointIndex}, ...
+            'Tag',sprintf('CstAxis_%d',ApplicationInfo.chainAxisIndices{chainIndex}(jointIndex)), ...
+            'Position',[15 controlY chainPanelWidth-30 25],'Visible','off', ...
+            'Callback',@(source,event) setTargetControlsEnabled(figureHandle));
         jointLabel = uicontrol('Parent', chainPanel, 'Style', 'text', ...
             'String', jointNames{jointIndex}, ...
             'HorizontalAlignment', 'left', ...
@@ -966,11 +1000,23 @@ recordSaveButton = uicontrol('Parent', figureHandle, ...
     'Position', [400 63 175 30], ...
     'Callback', @(source, event) ...
         recorderCallback('save', figureHandle));
+uicontrol('Parent', figureHandle, 'Style', 'text', ...
+    'String', 'Record category', 'HorizontalAlignment', 'left', ...
+    'Position', [590 68 95 22]);
+recordCategories = DataRecorderModule('categories', modelName);
+recordCategoryPopup = uicontrol('Parent', figureHandle, ...
+    'Style', 'popupmenu', 'Tag', 'RecordingCategoryPopup', ...
+    'String', [{'Select category...'} recordCategories], ...
+    'Position', [690 63 290 30], ...
+    'TooltipString', ['Choose the experiment type before Start Recording. ' ...
+        'This selects the save folder; it does not change robot motion.'], ...
+    'Callback', @(source, event) ...
+        refreshRecorderControls(figureHandle));
 recordStatusText = uicontrol('Parent', figureHandle, ...
     'Style', 'text', 'Tag', 'RecordingStatusText', ...
     'String', 'Hardware recording only.', ...
     'HorizontalAlignment', 'left', ...
-    'Position', [590 63 390 30]);
+    'Position', [20 101 960 22]);
 
 panelData = struct();
 panelData.modelName = modelName;
@@ -979,6 +1025,9 @@ panelData.info = ApplicationInfo;
 panelData.runModePopup = runModePopup;
 panelData.operationModePopup = operationModePopup;
 panelData.commandModePopup = commandModePopup;
+panelData.cstStatusText = cstStatusText;
+panelData.returnCspButton = returnCspButton;
+panelData.cstJointControls = cstJointControls;
 panelData.chainSelectionPopup = chainSelectionPopup;
 panelData.masterStateText = masterStateText;
 panelData.masterOpText = masterOpText;
@@ -998,6 +1047,8 @@ panelData.simulationStartInProgress = false;
 panelData.recordStartButton = recordStartButton;
 panelData.recordStopButton = recordStopButton;
 panelData.recordSaveButton = recordSaveButton;
+panelData.recordCategoryPopup = recordCategoryPopup;
+panelData.recordCategories = recordCategories;
 panelData.recordStatusText = recordStatusText;
 panelData.recordingBusy = false;
 panelData.timer = [];
@@ -1062,6 +1113,14 @@ for chainIndex = 1:double(data.info.chainCount)
             'String',sprintf('%.12g',pose(component)));
     end
 end
+mask=readVectorBlock([data.applicationPath '/CST Selection'], ...
+    zeros(double(data.info.axisCount),1),double(data.info.axisCount));
+for chain=1:numel(data.cstJointControls)
+    for joint=1:numel(data.cstJointControls{chain})
+        axis=double(data.info.chainAxisIndices{chain}(joint));
+        set(data.cstJointControls{chain}(joint),'Value',double(mask(axis)~=0));
+    end
+end
 setTargetControlsEnabled(figureHandle);
 end
 
@@ -1107,11 +1166,8 @@ else
     modeName = 'CST';
 end
 try
-    set_param([data.applicationPath '/Operation Mode'], ...
-        'Value', sprintf('int8(%d)', operationMode));
     set(data.messageText, 'String', sprintf([ ...
-        '%s requested. Controller selects the effective mode using the ' ...
-        'Safety permission and motion state.'], modeName));
+        '%s selected. Use Apply/Start to commit; changing this menu does not switch drives.'], modeName));
     setTargetControlsEnabled(figureHandle);
 catch updateError
     errordlg(updateError.message, 'Operation Mode Update Failed');
@@ -1156,6 +1212,12 @@ end
 function setTargetControlsEnabled(figureHandle)
 data = guidata(figureHandle);
 mode = get(data.commandModePopup,'Value');
+cstMode = get(data.operationModePopup,'Value') == 2;
+if cstMode
+    set(data.commandModePopup,'Enable','off'); set(data.chainSelectionPopup,'Enable','off');
+else
+    set(data.commandModePopup,'Enable','on'); set(data.chainSelectionPopup,'Enable','on');
+end
 jointModeEnabled = get(data.operationModePopup, 'Value') == 1 && ...
     mode == 1 && ...
     ~data.lastSafetyFault;
@@ -1163,8 +1225,9 @@ poseModeEnabled = get(data.operationModePopup,'Value') == 1 && ...
     mode == 2 && ~data.lastSafetyFault;
 visibility = {'off','on'};
 for chainIndex = 1:numel(data.chainEdits)
-    set(data.jointControls{chainIndex},'Visible',visibility{1+(mode==1)});
-    set(data.poseControls{chainIndex},'Visible',visibility{1+(mode==2)});
+    set(data.jointControls{chainIndex},'Visible',visibility{1+(mode==1 && ~cstMode)});
+    set(data.poseControls{chainIndex},'Visible',visibility{1+(mode==2 && ~cstMode)});
+    set(data.cstJointControls{chainIndex},'Visible',visibility{1+cstMode});
     set(data.poseEdits{chainIndex},'Enable',visibility{1+poseModeEnabled});
     if jointModeEnabled
         set(data.chainEdits{chainIndex}, 'Enable', 'on');
@@ -1178,11 +1241,27 @@ else
     buttonEnabled = 'off';
 end
 set(data.applyButton, 'Enable', buttonEnabled);
+set(data.cstStatusText,'Visible',visibility{1+cstMode});
+set(data.returnCspButton,'Visible',visibility{1+cstMode});
 set(data.restButton,'Enable',visibility{1+jointModeEnabled});
 if mode == 2
     set(data.applyButton,'String','Apply Selected pose_goal');
 else
     set(data.applyButton,'String','Apply Selected q_goal');
+end
+if cstMode
+    selected = selectedCstAxes(data);
+    allowed = any(selected) && ~data.lastSafetyFault && data.info.cstReady && ...
+        get(data.runModePopup,'Value') == 2;
+    set(data.applyButton,'String','Start Selected CST','Enable',visibility{1+allowed});
+    if ~data.info.cstReady
+        message = 'Gravity model pending';
+    elseif get(data.runModePopup,'Value') ~= 2
+        message = 'CST requires Hardware';
+    else
+        message = sprintf('%d joint(s) selected',sum(selected));
+    end
+    set(data.cstStatusText,'String',message,'TooltipString',message);
 end
 if data.lastSafetyFault
     set(data.clearSafetyButton, 'Enable', 'on');
@@ -1196,6 +1275,10 @@ success = false;
 data = guidata(figureHandle);
 if data.lastSafetyFault
     errordlg('Clear the Safety fault before applying a target.', 'Safety Fault');
+    return;
+end
+if get(data.operationModePopup,'Value') == 2
+    success = applyCstSelection(figureHandle);
     return;
 end
 mode = get(data.commandModePopup,'Value');
@@ -1284,6 +1367,7 @@ try
         'Value', sprintf('uint32(%d)', chainIndex));
     set_param([data.applicationPath '/Command Mode'], ...
         'Value',sprintf('uint8(%d)',mode));
+    set_param([data.applicationPath '/Operation Mode'],'Value','int8(8)');
     applySequence = readScalarBlock( ...
         [data.applicationPath '/Apply Sequence'], 0);
     applySequence = nextSequenceValue(applySequence);
@@ -1296,6 +1380,42 @@ try
 catch updateError
     errordlg(updateError.message, 'Target Update Failed');
 end
+end
+
+function mask = selectedCstAxes(data)
+mask = false(double(data.info.axisCount),1);
+for chain=1:numel(data.cstJointControls)
+    for joint=1:numel(data.cstJointControls{chain})
+        axis = double(data.info.chainAxisIndices{chain}(joint));
+        mask(axis) = get(data.cstJointControls{chain}(joint),'Value') ~= 0;
+    end
+end
+end
+
+function success = applyCstSelection(figureHandle)
+success=false; data=guidata(figureHandle);
+mask=selectedCstAxes(data);
+if ~data.info.cstReady || get(data.runModePopup,'Value') ~= 2 || ~any(mask)
+    set(data.messageText,'String', ...
+        'CST blocked: select joints, Hardware, and a verified gravity model.');
+    return;
+end
+set_param([data.applicationPath '/CST Selection'],'Value', ...
+    ['logical(' columnVectorExpression(mask) ')']);
+set_param([data.applicationPath '/Operation Mode'],'Value','int8(10)');
+sequence=nextSequenceValue(readScalarBlock([data.applicationPath '/Apply Sequence'],0));
+set_param([data.applicationPath '/Apply Sequence'],'Value',sprintf('uint32(%.0f)',sequence));
+set(data.messageText,'String',sprintf('CST requested for %d joint(s).',sum(mask)));
+success=true;
+end
+
+function returnCspCallback(figureHandle)
+data=guidata(figureHandle);
+set_param([data.applicationPath '/Operation Mode'],'Value','int8(8)');
+set_param([data.applicationPath '/CST Selection'],'Value', ...
+    sprintf('false(%d,1)',data.info.axisCount));
+% No Apply: Controller returns to CSP and holds; no old target is resumed.
+set(data.messageText,'String','Return to CSP requested; Apply a new goal to move again.');
 end
 
 function clearSafetyCallback(~, ~, figureHandle)
@@ -1540,12 +1660,25 @@ if strcmp(action, 'start') && get(data.runModePopup, 'Value') ~= 2
         'Data Recorder', 'modal');
     return;
 end
+if strcmp(action, 'start')
+    categoryIndex = get(data.recordCategoryPopup, 'Value') - 1;
+    if categoryIndex < 1 || categoryIndex > numel(data.recordCategories)
+        errordlg('Choose Dynamic, Static, or Friction before recording.', ...
+            'Data Recorder', 'modal');
+        return;
+    end
+    category = data.recordCategories{categoryIndex};
+end
 data.recordingBusy = true;
 guidata(figureHandle, data);
 cleanup = onCleanup(@() finishRecorderAction(figureHandle)); %#ok<NASGU>
 refreshRecorderControls(figureHandle);
 try
-    state = DataRecorderModule(action, data.modelName);
+    if strcmp(action, 'start')
+        state = DataRecorderModule(action, data.modelName, category);
+    else
+        state = DataRecorderModule(action, data.modelName);
+    end
     set(data.recordStatusText, 'String', state.message, ...
         'TooltipString', state.message);
 catch recorderError
@@ -1568,7 +1701,17 @@ data = guidata(figureHandle);
 state = DataRecorderModule('status', data.modelName);
 hardware = get(data.runModePopup, 'Value') == 2;
 busy = data.recordingBusy;
-startAllowed = hardware && ~busy && ...
+% The running session owns its category, including after the panel reopens.
+if strcmp(state.phase, 'recording') && isstruct(state.info) && ...
+        isfield(state.info, 'recorder') && isfield(state.info.recorder, 'category')
+    categoryIndex = find(strcmp(data.recordCategories, ...
+        state.info.recorder.category), 1);
+    if ~isempty(categoryIndex)
+        set(data.recordCategoryPopup, 'Value', categoryIndex + 1);
+    end
+end
+categorySelected = get(data.recordCategoryPopup, 'Value') > 1;
+startAllowed = hardware && categorySelected && ~busy && ...
     any(strcmp(state.phase, {'idle', 'saved'}));
 stopAllowed = ~busy && strcmp(state.phase, 'recording');
 saveAllowed = ~busy && strcmp(state.phase, 'pending');
@@ -1576,6 +1719,8 @@ options = {'off', 'on'};
 set(data.recordStartButton, 'Enable', options{1+startAllowed});
 set(data.recordStopButton, 'Enable', options{1+stopAllowed});
 set(data.recordSaveButton, 'Enable', options{1+saveAllowed});
+categoryAllowed = ~busy && ~strcmp(state.phase, 'recording');
+set(data.recordCategoryPopup, 'Enable', options{1+categoryAllowed});
 set(data.recordStatusText, 'String', state.message, ...
     'TooltipString', state.message);
 end
